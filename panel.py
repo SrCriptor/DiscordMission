@@ -16,7 +16,10 @@ STATE = {
     "base_hours": 0.0,
     "session_hours": 0.0,
     "viewers": "0",
-    "media": "Preparando..."
+    "media": "Preparando...",
+    "game_status": "Iniciando...",
+    "game_name": os.environ.get("GAME_NAME") or "Forza Horizon 5",
+    "reconnects": 0
 }
 
 TIERS = [
@@ -61,17 +64,17 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
         "author": {
             "name": "MISSION MONITOR • STATUS 24/7",
             "url": "https://discordmission.onrender.com",
-            "icon_url": "https://cdn.https://discordapp.com",
+            "icon_url": "https://discordmission.onrender.com/logo.png",
         },
         "title": str(title or "Alerta"),
         "description": str(desc or "-"),
         "color": int(color),
         "thumbnail": {
-            "url": "https://cdn.https://discordapp.com"
+            "url": "https://discordmission.onrender.com/logo.png"
         },
         "footer": {
             "text": "DiscordMission • Render Cloud Engine",
-            "icon_url": "https://cdn.https://discordapp.com",
+            "icon_url": "https://discordmission.onrender.com/logo.png",
         },
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
@@ -86,7 +89,7 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
         embed["fields"] = clean_fields
     body = json.dumps({
         "username": "Mission Monitor",
-        "avatar_url": "https://cdn.https://discordapp.com",
+        "avatar_url": "https://discordmission.onrender.com/logo.png",
         "embeds": [embed],
     }, ensure_ascii=True).encode("utf-8")
     req = urllib.request.Request(
@@ -196,12 +199,27 @@ def fetch_discord_base_hours():
     except Exception:
         pass
 
+def fmt_eta(hours_left):
+    if hours_left <= 0:
+        return "Concluído!"
+    total_h = int(round(hours_left))
+    days, rem_h = divmod(total_h, 24)
+    if days > 0:
+        return f"Faltam {hours_left:.1f}h (~{days}d {rem_h}h)"
+    return f"Faltam {hours_left:.1f}h"
+
 def get_tier_info(total_hours):
+    curr_name = "Sem Nível (0h)"
     for num, name, target in TIERS:
-        if total_hours < target:
+        if total_hours >= target:
+            curr_name = name
+        else:
             pct = min(100.0, round((total_hours / target) * 100, 1))
-            return name, f"{total_hours:.2f}h de {target}h", pct
-    return "Nível 10 · Fenômeno", f"{total_hours:.2f}h / 5000h", 100.0
+            eta = fmt_eta(target - total_hours)
+            max_pct = min(100.0, round((total_hours / 5000.0) * 100, 2))
+            max_eta = fmt_eta(5000.0 - total_hours)
+            return curr_name, name, f"{total_hours:.2f}h de {target}h", pct, eta, max_pct, max_eta
+    return "Nível 10 · Fenômeno", "Nível Máximo Atingido", f"{total_hours:.2f}h / 5000h", 100.0, "Concluído!", 100.0, "Concluído!"
 
 def process_line(line):
     global LAST_MIN_LOG, LAST_ACTIVITY
@@ -258,7 +276,11 @@ def process_line(line):
             STATE["session_hours"] = float(m_hrs.group(1))
         if m_view:
             STATE["viewers"] = m_view.group(1)
+    elif "telemetria oficial iniciada" in low:
+        STATE["game_status"] = "Ativa (HTTP 204)"
+        add_event("ok", f"Telemetria de jogo ativa ({STATE['game_name']})")
     elif "aviso telemetria /science" in low and ("401" in low or "403" in low):
+        STATE["game_status"] = "Cookie Expirado"
         add_event("warn", "Cookie cf_clearance expirado na telemetria de jogo")
         send_wh(
             "cookie_exp",
@@ -284,6 +306,7 @@ def process_line(line):
                 0xE67E22,
                 cooldown=3600,
             )
+        STATE["reconnects"] += 1
         STATE["status"] = "RECONECTANDO..."
         STATE["online"] = False
         STATE["viewers"] = "0"
@@ -327,7 +350,8 @@ HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Monitor da Live · Discord</title>
+<title>Monitor da Live - Discord</title>
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
   :root {
     --bg: #0b0e14; --panel: #131822; --card: #1a2130;
@@ -337,10 +361,10 @@ HTML = """<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: var(--bg); color: var(--text);
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
     min-height: 100vh; padding: 16px; display: flex; justify-content: center;
   }
-  .dashboard { width: 100%; max-width: 960px; }
+  .dashboard { width: 100%; max-width: 980px; }
   .topbar {
     background: var(--panel); border: 1px solid rgba(255,255,255,0.07);
     border-radius: 16px; padding: 16px 20px; display: flex;
@@ -349,9 +373,11 @@ HTML = """<!DOCTYPE html>
   }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand-icon {
-    width: 40px; height: 40px; border-radius: 12px; background: var(--accent);
-    display: grid; place-items: center; font-size: 20px;
+    width: 44px; height: 44px; border-radius: 12px; background: var(--card);
+    display: grid; place-items: center; overflow: hidden;
+    border: 1px solid rgba(56,189,248,0.3);
   }
+  .brand-icon img { width: 100%; height: 100%; object-fit: cover; }
   .brand h1 { font-size: 17px; font-weight: 800; }
   .brand span { font-size: 12px; color: var(--muted); }
   .live-pill {
@@ -369,8 +395,8 @@ HTML = """<!DOCTYPE html>
     animation: blink 1.5s infinite;
   }
   @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
-  .main-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 16px; }
-  @media (max-width: 820px) { .main-grid { grid-template-columns: 1fr; } }
+  .main-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+  @media (max-width: 840px) { .main-grid { grid-template-columns: 1fr; } }
   .panel {
     background: var(--panel); border: 1px solid rgba(255,255,255,0.07);
     border-radius: 16px; padding: 18px;
@@ -386,30 +412,40 @@ HTML = """<!DOCTYPE html>
   }
   .kpi-label { font-size: 12px; color: var(--muted); }
   .kpi-val {
-    font-size: 20px; font-weight: 800; margin-top: 6px;
+    font-size: 19px; font-weight: 800; margin-top: 6px;
     font-variant-numeric: tabular-nums;
   }
   .kpi-val.accent { color: var(--cyan); }
   .kpi-val.ok { color: var(--green); }
+  .kpi-val.warn { color: var(--amber); }
   .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
   .tier-card {
     background: var(--card); border: 1px solid rgba(255,255,255,0.05);
-    border-radius: 14px; padding: 16px; margin-top: 14px;
+    border-radius: 14px; padding: 16px; margin-top: 12px;
+  }
+  .curr-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(88,101,242,0.18); color: #a5b4fc;
+    border: 1px solid rgba(88,101,242,0.35);
+    padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    margin-bottom: 10px;
   }
   .tier-head {
     display: flex; justify-content: space-between;
-    font-size: 13px; font-weight: 700; margin-bottom: 10px;
+    font-size: 13px; font-weight: 700; margin-bottom: 8px;
   }
   .bar-track { background: #090c12; height: 10px; border-radius: 999px; overflow: hidden; }
   .bar-fill {
     background: linear-gradient(90deg, var(--accent), var(--green));
     height: 100%; width: 0%; transition: width 0.6s ease; border-radius: 999px;
   }
+  .bar-track.mini { height: 6px; margin-top: 12px; }
+  .bar-fill.gold { background: linear-gradient(90deg, var(--cyan), var(--amber)); }
   .tier-sub {
-    display: flex; justify-content: space-between;
-    font-size: 11.5px; color: var(--muted); margin-top: 8px;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+    font-size: 11.5px; color: var(--muted); margin-top: 7px;
   }
-  .feed { display: flex; flex-direction: column; gap: 8px; height: 290px; overflow-y: auto; }
+  .feed { display: flex; flex-direction: column; gap: 8px; height: 395px; overflow-y: auto; }
   .ev {
     background: var(--card); border-left: 3px solid var(--accent);
     border-radius: 10px; padding: 10px 12px; display: flex;
@@ -430,10 +466,10 @@ HTML = """<!DOCTYPE html>
 <div class="dashboard">
   <div class="topbar">
     <div class="brand">
-      <div class="brand-icon">📺</div>
+      <div class="brand-icon"><img src="/logo.png" alt="Logo"></div>
       <div>
-        <h1>Monitor da Live · Discord</h1>
-        <span>Auto-reconexão ativa 24h</span>
+        <h1>Monitor da Live - Discord</h1>
+        <span>Auto-reconexão ativa 24h · Farm Duplo (Live + Jogo)</span>
       </div>
     </div>
     <div id="pill" class="live-pill wait">
@@ -441,12 +477,11 @@ HTML = """<!DOCTYPE html>
       <span id="status">LIGANDO...</span>
     </div>
   </div>
-
   <div class="main-grid">
     <div class="panel">
       <div class="panel-title">
         <span>Resumo da Transmissão</span>
-        <span style="color:#22c55e;">🔒 Dados Protegidos</span>
+        <span style="color:#22c55e;">Dados Protegidos</span>
       </div>
       <div class="kpi-grid">
         <div class="kpi">
@@ -460,34 +495,38 @@ HTML = """<!DOCTYPE html>
           <div id="viewer-sub" class="kpi-sub">Necessário para contar horas</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Servidor Ligado Há</div>
-          <div id="uptime" class="kpi-val">0 min</div>
-          <div class="kpi-sub">Sem quedas no Render</div>
+          <div class="kpi-label">Telemetria de Jogo</div>
+          <div id="game-st" class="kpi-val ok">Iniciando...</div>
+          <div id="game-nm" class="kpi-sub">Forza Horizon 5</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Vídeo da Live</div>
-          <div id="media" class="kpi-val">Preparando...</div>
-          <div class="kpi-sub">Rodando em loop</div>
+          <div class="kpi-label">Saúde do Servidor</div>
+          <div id="uptime" class="kpi-val">0 min</div>
+          <div id="health-sub" class="kpi-sub">0 reconexões · Vídeo Ativo</div>
         </div>
       </div>
-
       <div class="tier-card">
+        <div id="curr-tier" class="curr-badge">Progresso Atual: Detectando...</div>
         <div class="tier-head">
-          <span id="tier-name">Meta: Nível 1 · Acabou de chegar</span>
+          <span id="tier-name">Próxima Meta: Nível 1</span>
           <span id="tier-pct" style="color:var(--green)">0%</span>
         </div>
         <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
         <div class="tier-sub">
           <span id="tier-goal">0.00h de 1h</span>
-          <span>O emblema atualiza em 24h a 48h</span>
+          <span id="tier-eta" style="color:var(--cyan);">Calculando tempo...</span>
+        </div>
+        <div class="bar-track mini"><div id="max-fill" class="bar-fill gold"></div></div>
+        <div class="tier-sub">
+          <span id="max-pct">Meta Final (5.000h): 0%</span>
+          <span id="max-eta">O emblema atualiza em 24h a 48h</span>
         </div>
       </div>
     </div>
-
     <div class="panel">
       <div class="panel-title">
         <span>O que está acontecendo agora</span>
-        <span style="color:#22c55e;">● Ao vivo</span>
+        <span style="color:#22c55e;">Ao vivo</span>
       </div>
       <div class="feed" id="feed"></div>
       <div class="foot">
@@ -497,43 +536,56 @@ HTML = """<!DOCTYPE html>
     </div>
   </div>
 </div>
-
 <script>
+function updateClock() {
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString("pt-BR");
+}
 function sync() {
-  fetch('/api/status')
+  fetch("/api/status")
     .then(function(r) { return r.json(); })
     .then(function(d) {
-      document.getElementById('status').textContent = d.status;
-      document.getElementById('pill').className = d.online ? 'live-pill' : 'live-pill wait';
-      document.getElementById('counted').textContent = d.counted;
-      document.getElementById('hours-dec').textContent = d.session_hours.toFixed(2) + 'h nesta sessão';
-      document.getElementById('viewers').textContent = d.viewers + ' assistindo';
-      document.getElementById('uptime').textContent = d.uptime;
-      document.getElementById('media').textContent = d.media;
-      document.getElementById('tier-name').textContent = 'Meta: ' + d.tier_name;
-      document.getElementById('tier-pct').textContent = d.tier_pct + '%';
-      document.getElementById('tier-goal').textContent = d.tier_goal;
-      document.getElementById('bar-fill').style.width = d.tier_pct + '%';
+      document.getElementById("status").textContent = d.status || "LIGANDO...";
+      document.getElementById("pill").className = d.online ? "live-pill" : "live-pill wait";
+      document.getElementById("counted").textContent = d.counted || "00h 00m 00s";
+      document.getElementById("hours-dec").textContent = (d.session_hours || 0).toFixed(2) + "h nesta sess\u00e3o";
+      document.getElementById("viewers").textContent = (d.viewers || "0") + " assistindo";
 
-      var feed = document.getElementById('feed');
+      var gStatus = d.game_status || "Iniciando...";
+      var gst = document.getElementById("game-st");
+      gst.textContent = gStatus;
+      gst.className = gStatus.indexOf("Cookie") !== -1 ? "kpi-val warn" : "kpi-val ok";
+      document.getElementById("game-nm").textContent = d.game_name || "Forza Horizon 5";
+
+      document.getElementById("uptime").textContent = d.uptime || "0 min";
+      document.getElementById("health-sub").textContent = (d.reconnects || 0) + " reconex\u00f5es \u00b7 " + (d.media || "Preparando...");
+
+      document.getElementById("curr-tier").textContent = "Progresso Atual: " + (d.curr_tier || "Detectando...");
+      document.getElementById("tier-name").textContent = "Pr\u00f3xima Meta: " + (d.tier_name || "N\u00edvel 1");
+      document.getElementById("tier-pct").textContent = (d.tier_pct || 0) + "%";
+      document.getElementById("tier-goal").textContent = d.tier_goal || "0.00h de 1h";
+      document.getElementById("tier-eta").textContent = d.tier_eta || "Calculando...";
+      document.getElementById("bar-fill").style.width = (d.tier_pct || 0) + "%";
+
+      document.getElementById("max-fill").style.width = (d.max_pct || 0) + "%";
+      document.getElementById("max-pct").textContent = "Meta Final (5.000h): " + (d.max_pct || 0) + "%";
+      document.getElementById("max-eta").textContent = d.max_eta || "";
+
+      var feed = document.getElementById("feed");
       var list = (d.events || []).slice().reverse();
       if (list.length === 0) {
-        feed.innerHTML = 'Aguardando início...';
+        feed.innerHTML = "Aguardando in\u00edcio...";
       } else {
-        var html = '';
+        var h = "";
         for (var i = 0; i < list.length; i++) {
-          html += '<div class="ev ' + list[i].kind + '"><span>' + list[i].msg + '</span><span class="ev-ts">' + list[i].ts + '</span></div>';
+          h += '<div class="ev ' + list[i].kind + '"><span>' + list[i].msg + '</span><span class="ev-ts">' + list[i].ts + '</span></div>';
         }
-        feed.innerHTML = html;
+        feed.innerHTML = h;
       }
     })
     .catch(function(e) {});
 }
-
-setInterval(function() {
-  document.getElementById('clock').textContent = new Date().toLocaleTimeString('pt-BR');
-}, 1000);
-
+updateClock();
+setInterval(updateClock, 1000);
 sync();
 setInterval(sync, 3000);
 </script>
@@ -559,7 +611,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()
             total_hrs = STATE["base_hours"] + STATE["session_hours"]
-            t_name, t_goal, t_pct = get_tier_info(total_hrs)
+            curr_t, t_name, t_goal, t_pct, t_eta, max_pct, max_eta = get_tier_info(total_hrs)
             mins = int((time.time() - START_TS) // 60)
             payload = {
                 "status": STATE["status"],
@@ -568,9 +620,16 @@ class Handler(BaseHTTPRequestHandler):
                 "session_hours": STATE["session_hours"],
                 "viewers": STATE["viewers"],
                 "media": STATE["media"],
+                "game_status": STATE["game_status"],
+                "game_name": STATE["game_name"],
+                "reconnects": STATE["reconnects"],
+                "curr_tier": curr_t,
                 "tier_name": t_name,
                 "tier_goal": t_goal,
                 "tier_pct": t_pct,
+                "tier_eta": t_eta,
+                "max_pct": max_pct,
+                "max_eta": max_eta,
                 "uptime": f"{mins // 60}h {mins % 60}m" if mins >= 60 else f"{mins} min",
                 "events": list(EVENTS)
             }

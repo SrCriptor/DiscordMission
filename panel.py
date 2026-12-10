@@ -754,15 +754,15 @@ PUBLIC_HTML = """<!DOCTYPE html>
         <h1>Central da transmissão</h1>
       </div>
     </div>
-    <div id="status-pill" class="status-pill" role="status" aria-live="polite">
-      <span class="status-dot"></span><span id="status">CARREGANDO</span>
+    <div id="status-pill" class="status-pill {{STATUS_CLASS}}" role="status" aria-live="polite">
+      <span class="status-dot"></span><span id="status">{{STATUS_TEXT}}</span>
     </div>
   </header>
-  <section id="hero" class="hero">
+  <section id="hero" class="hero {{HERO_CLASS}}">
     <div class="hero-copy">
       <div class="hero-kicker"><span class="status-dot"></span> ACOMPANHAMENTO EM TEMPO REAL</div>
-      <h2 id="live-state">Consultando o monitor</h2>
-      <p id="live-description">Carregando o estado atual da transmissão...</p>
+      <h2 id="live-state">{{LIVE_STATE}}</h2>
+      <p id="live-description">{{LIVE_DESCRIPTION}}</p>
     </div>
     <div class="signal-art" aria-hidden="true"><div class="signal-core">▶</div></div>
   </section>
@@ -776,8 +776,8 @@ PUBLIC_HTML = """<!DOCTYPE html>
           </svg>
         </span>
       </div>
-      <strong id="counted" class="metric-value">—</strong>
-      <p id="count-note" class="metric-note">Aguardando dados da sessão</p>
+      <strong id="counted" class="metric-value">{{COUNTED}}</strong>
+      <p id="count-note" class="metric-note">{{COUNT_NOTE}}</p>
     </article>
     <article class="metric-card viewers">
       <div class="metric-head">
@@ -789,16 +789,16 @@ PUBLIC_HTML = """<!DOCTYPE html>
           </svg>
         </span>
       </div>
-      <strong id="viewers" class="metric-value">—</strong>
-      <p id="viewers-note" class="metric-note">Aguardando dados da sessão</p>
+      <strong id="viewers" class="metric-value">{{VIEWERS}}</strong>
+      <p id="viewers-note" class="metric-note">{{VIEWERS_NOTE}}</p>
     </article>
   </section>
   <section class="system-bar" aria-label="Estado do serviço">
     <div class="system-item">
-      <span id="process-indicator" class="system-indicator"></span>
+      <span id="process-indicator" class="system-indicator {{PROCESS_INDICATOR_CLASS}}"></span>
       <div class="system-copy">
         <span class="system-label">Motor do bot</span>
-        <strong id="process" class="system-value">Carregando...</strong>
+        <strong id="process" class="system-value">{{PROCESS}}</strong>
       </div>
     </div>
     <span class="system-divider" aria-hidden="true"></span>
@@ -806,7 +806,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
       <span id="monitor-indicator" class="system-indicator" aria-hidden="true"></span>
       <div class="system-copy">
         <span class="system-label">Monitor disponível há</span>
-        <strong id="uptime" class="system-value">—</strong>
+        <strong id="uptime" class="system-value">{{UPTIME}}</strong>
       </div>
     </div>
     <span class="system-label">Atualização automática · 5 s</span>
@@ -1424,10 +1424,41 @@ togglePassword.addEventListener("click", function() {
             "events": list(ADMIN_EVENTS),
         }
 
+    def _render_public_page(self):
+        data = self._status_payload(False)
+        online = data["online"]
+        running = data["bot_process_running"]
+        values = {
+            "STATUS_CLASS": "online" if online else ("preparing" if running else ""),
+            "STATUS_TEXT": "AO VIVO" if online else ("PREPARANDO" if running else "OFFLINE"),
+            "HERO_CLASS": "is-live" if online else "",
+            "LIVE_STATE": "A missão está no ar" if online else ("Preparando a transmissão" if running else "Transmissão offline"),
+            "LIVE_DESCRIPTION": (
+                "A transmissão está acontecendo agora. Os indicadores abaixo acompanham esta sessão em tempo real."
+                if online
+                else (
+                    "O motor está ativo e iniciará uma nova sessão assim que estiver pronto."
+                    if running
+                    else "O monitor mostrará o estado da transmissão assim que o processo estiver ativo."
+                )
+            ),
+            "COUNTED": data["counted"] if online else "—",
+            "COUNT_NOTE": "Tempo contado nesta transmissão" if online else "Disponível durante uma transmissão",
+            "VIEWERS": data["viewers"] if online else "—",
+            "VIEWERS_NOTE": "Pessoas acompanhando agora" if online else "Disponível durante uma transmissão",
+            "PROCESS_INDICATOR_CLASS": "online" if running else "",
+            "PROCESS": "Operacional" if running else "Parado",
+            "UPTIME": data["uptime"],
+        }
+        page = PUBLIC_HTML
+        for key, value in values.items():
+            page = page.replace("{{" + key + "}}", html.escape(str(value)))
+        return page
+
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/":
-            self._send_html(200, PUBLIC_HTML)
+            self._send_html(200, self._render_public_page())
             return
 
         if path == "/admin":

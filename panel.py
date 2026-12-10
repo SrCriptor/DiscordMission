@@ -1,4 +1,5 @@
 import html, json, os, re, subprocess, threading, time, urllib.request
+import urllib.error
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

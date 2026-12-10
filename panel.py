@@ -357,6 +357,9 @@ def run_bot():
     while True:
         LAST_MIN_LOG = -1
         LAST_ACTIVITY = time.time()
+        STATE["status"] = "LIGANDO..."
+        STATE["online"] = False
+        STATE["viewers"] = "0"
         add_event("info", "Iniciando conexão com o Discord...")
         CURRENT_PROC = subprocess.Popen(
             ["python3", "-u", "stream.py"],
@@ -400,10 +403,13 @@ def run_bot():
             except Exception:
                 pass
 
-        STATE["online"] = False
-        STATE["status"] = "RECONECTANDO..."
-        STATE["viewers"] = "0"
-        add_event("warn", "Reiniciando sessão em 8 segundos...")
+        if STATE["status"] == "ENCERRANDO...":
+            add_event("info", "Preparando nova sessão em 8 segundos...")
+        else:
+            STATE["online"] = False
+            STATE["status"] = "RECONECTANDO..."
+            STATE["viewers"] = "0"
+            add_event("warn", "Reiniciando sessão em 8 segundos...")
         time.sleep(8)
 
 HTML = """<!DOCTYPE html>

@@ -375,6 +375,7 @@ class MiniWebSocket:
         self.sock: ssl.SSLSocket | None = None
         self.closed = True
         self._lock = threading.RLock()
+        self._rx = b""
 
     def connect(self) -> None:
         raw_sock = socket.create_connection((self.host, self.port), timeout=15)
@@ -403,7 +404,9 @@ class MiniWebSocket:
 
         first_line = header_data.split(b"\r\n")[0].decode("utf-8", "ignore")
         if "101" not in first_line:
-            raise ConnectionError(f"handshake rejected: {first_line}")
+            head = header_data.split(b"\r\n\r\n")[0][:160].decode("utf-8", "ignore")
+            raise ConnectionError(f"handshake rejected: {head}")
+        self._rx = header_data.split(b"\r\n\r\n", 1)[1]
         self.closed = False
 
     def send(self, data: str) -> None:
@@ -457,6 +460,10 @@ class MiniWebSocket:
 
     def _recv_exact(self, n: int) -> bytes:
         buf = bytearray()
+        if self._rx:
+            take = self._rx[:n]
+            buf.extend(take)
+            self._rx = self._rx[len(take):]
         while len(buf) < n:
             chunk = self.sock.recv(n - len(buf))
             if not chunk:
@@ -468,9 +475,10 @@ class MiniWebSocket:
         if self.closed or not self.sock:
             return None
         try:
-            r, _, _ = select.select([self.sock], [], [], timeout)
-            if not r:
-                return None
+            if not self._rx:
+                r, _, _ = select.select([self.sock], [], [], timeout)
+                if not r:
+                    return None
             head = self._recv_exact(2)
         except Exception:
             self.close()
@@ -520,6 +528,7 @@ class MiniWebSocket:
 
     def close(self) -> None:
         self.closed = True
+        self._rx = b""
         with self._lock:
             if self.sock:
                 try:
@@ -2151,7 +2160,14 @@ class GatewayStreamEngine:
                     status = f"{self.console.YELLOW}⚠️ LIVE (0 VIEWERS: PAUSED){self.console.RESET}"
                     self.console.live("stream", f"{status} · {timer_str} ({counted_hours:.2f}h) counted {self.console.GREY}(accumulation paused - waiting for viewer){self.console.RESET}")
             elif self.voice_connected:
-                disconnected_ticks = 0
+                if self.stream_conn and not self.stream_conn.running:
+                    disconnected_ticks += 1
+                    if disconnected_ticks >= 2 and not self._user_left_vc:
+                        self.console.warn("watchdog", "media connection dead - re-joining voice...")
+                        self._force_rejoin_voice()
+                        disconnected_ticks = 0
+                else:
+                    disconnected_ticks = 0
                 status = f"{self.console.CYAN}⏳ starting stream{self.console.RESET}"
                 self.console.live("stream", f"{status} · {timer_str} ({counted_hours:.2f}h) counted")
             else:
@@ -2689,7 +2705,24 @@ class GatewayStreamEngine:
                 def _connect_stream():
                     if not self.stream_conn:
                         return
-                    if self.stream_conn.connect():
+                    C.info("stream_rtc", f"connecting media route {self.stream_conn.endpoint} (path={self.stream_conn.base_path or '/'})")
+                    ok = False
+                    for attempt in range(1, 4):
+                        if not self.running or self._user_left_vc:
+                            return
+                        if self.stream_conn.connect():
+                            ok = True
+                            break
+                        C.warn("stream_rtc", f"handshake failed (attempt {attempt}/3)")
+                        if attempt < 3:
+                            time.sleep(2.0)
+                    if not ok:
+                        C.err("stream_rtc", "media route dead - re-joining voice to renew session")
+                        self.stream_connected = False
+                        if self.running and not self._user_left_vc:
+                            self._force_rejoin_voice()
+                        return
+                    if ok:
                         self.stream_conn.start_heartbeat()
                         try:
                             v_ssrc = self.stream_conn.video_ssrc

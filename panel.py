@@ -1,11 +1,19 @@
 import html, json, os, re, subprocess, threading, time, urllib.request
 import urllib.error
 import hmac
+import secrets
+from http.cookies import CookieError, SimpleCookie
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("PORT", 10000))
 EVENTS = deque(maxlen=25)
+ADMIN_EVENTS = deque(maxlen=200)
+ADMIN_SESSIONS = {}
+ADMIN_SESSION_LOCK = threading.RLock()
+ADMIN_LOGIN_FAILURES = {}
+ADMIN_LOGIN_LOCK = threading.Lock()
+ADMIN_SESSION_MAX_AGE = 3600
 START_TS = time.time()
 LAST_MIN_LOG = -1
 LAST_ACTIVITY = time.time()
@@ -135,6 +143,109 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
 def add_event(kind, msg):
     ts = time.strftime("%H:%M")
     EVENTS.append({"ts": ts, "kind": kind, "msg": html.escape(msg)})
+
+def admin_credentials_configured():
+    return bool(os.environ.get("ADMIN_USERNAME") and os.environ.get("ADMIN_PASSWORD"))
+
+def has_admin_session(cookie_header):
+    cookies = SimpleCookie()
+    try:
+        cookies.load(cookie_header or "")
+    except CookieError:
+        return False
+    session_cookie = cookies.get("admin_session")
+    session_id = session_cookie.value if session_cookie else ""
+    if not session_id:
+        return False
+    now = time.time()
+    with ADMIN_SESSION_LOCK:
+        expires_at = ADMIN_SESSIONS.get(session_id)
+        if expires_at is None:
+            return False
+        if expires_at <= now:
+            ADMIN_SESSIONS.pop(session_id, None)
+            return False
+        return True
+
+def create_admin_session():
+    now = time.time()
+    session_id = secrets.token_urlsafe(32)
+    with ADMIN_SESSION_LOCK:
+        for existing_id, expires_at in list(ADMIN_SESSIONS.items()):
+            if expires_at <= now:
+                ADMIN_SESSIONS.pop(existing_id, None)
+        ADMIN_SESSIONS[session_id] = now + ADMIN_SESSION_MAX_AGE
+    return session_id
+
+def revoke_admin_session(cookie_header):
+    cookies = SimpleCookie()
+    try:
+        cookies.load(cookie_header or "")
+    except CookieError:
+        return
+    session_cookie = cookies.get("admin_session")
+    if session_cookie:
+        with ADMIN_SESSION_LOCK:
+            ADMIN_SESSIONS.pop(session_cookie.value, None)
+
+def admin_login_limited(remote_ip):
+    now = time.monotonic()
+    with ADMIN_LOGIN_LOCK:
+        for ip, attempts in list(ADMIN_LOGIN_FAILURES.items()):
+            recent = [attempt for attempt in attempts if now - attempt < 900]
+            if recent:
+                ADMIN_LOGIN_FAILURES[ip] = recent
+            else:
+                ADMIN_LOGIN_FAILURES.pop(ip, None)
+        return len(ADMIN_LOGIN_FAILURES.get(remote_ip, [])) >= 5
+
+def record_admin_login_failure(remote_ip):
+    with ADMIN_LOGIN_LOCK:
+        if remote_ip not in ADMIN_LOGIN_FAILURES and len(ADMIN_LOGIN_FAILURES) >= 1024:
+            oldest_ip = next(iter(ADMIN_LOGIN_FAILURES))
+            ADMIN_LOGIN_FAILURES.pop(oldest_ip, None)
+        ADMIN_LOGIN_FAILURES.setdefault(remote_ip, []).append(time.monotonic())
+
+def redact_admin_log(line):
+    line = re.sub(
+        r"(?i)(\b(?:cookie|set-cookie)\b\s*[:=]\s*)[^\r\n]+",
+        r"\1[REDACTED]",
+        line,
+    )
+    line = re.sub(
+        r"""(?i)(["']?(?:authorization|[\w.-]*(?:token|cookie|secret|password|session[_-]?id|stream[_-]?key)|cf_clearance)["']?\s*:\s*["']?)([^"'\s,}]+)""",
+        r"\1[REDACTED]",
+        line,
+    )
+    line = re.sub(
+        r"(?i)(\b(?:authorization|[\w.-]*(?:token|cookie|secret|password|session[_-]?id|stream[_-]?key)|cf_clearance)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)",
+        r"\1[REDACTED]",
+        line,
+    )
+    return re.sub(
+        r"(?i)([?&](?:[\w.-]*(?:token|secret|password|session[_-]?id|stream[_-]?key)|key)=)[^&\s]+",
+        r"\1[REDACTED]",
+        line,
+    )
+
+def add_admin_event(line):
+    safe_line = redact_admin_log(line)[:2000]
+    timestamp = re.match(r"\d{2}:\d{2}:\d{2}", safe_line)
+    if "✗" in safe_line:
+        kind = "err"
+    elif "!" in safe_line or "⚠" in safe_line:
+        kind = "warn"
+    elif "✓" in safe_line:
+        kind = "ok"
+    elif "●" in safe_line:
+        kind = "live"
+    else:
+        kind = "info"
+    ADMIN_EVENTS.append({
+        "ts": timestamp.group(0)[:5] if timestamp else time.strftime("%H:%M"),
+        "kind": kind,
+        "msg": html.escape(safe_line),
+    })
 
 def kill_bot(graceful=True):
     global CURRENT_PROC
@@ -390,6 +501,7 @@ def run_bot():
                         break
             if raw == "\n":
                 if clean:
+                    add_admin_event(clean)
                     try:
                         process_line(clean)
                     except Exception:
@@ -398,6 +510,7 @@ def run_bot():
 
         clean = ANSI_RE.sub("", pending).strip()
         if clean:
+            add_admin_event(clean)
             try:
                 process_line(clean)
             except Exception:
@@ -411,6 +524,59 @@ def run_bot():
             STATE["viewers"] = "0"
             add_event("warn", "Reiniciando sessão em 8 segundos...")
         time.sleep(8)
+
+PUBLIC_HTML = """<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DiscordMission · Monitor</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b0e14; color: #f8fafc; }
+  * { box-sizing: border-box; }
+  body { min-height: 100vh; margin: 0; padding: 24px; display: grid; place-items: center; }
+  main { width: min(100%, 560px); padding: 28px; border: 1px solid #293244; border-radius: 18px; background: #131822; }
+  h1 { margin: 0 0 8px; font-size: 1.4rem; }
+  p { color: #94a3b8; line-height: 1.5; }
+  .status { margin: 24px 0 8px; font-size: 1.1rem; font-weight: 700; }
+  .online { color: #22c55e; }
+  .offline { color: #f59e0b; }
+  .uptime { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DiscordMission · Monitor</h1>
+  <p>Status público do processo. Informações de conexão e diagnóstico não são exibidas aqui.</p>
+  <div id="process" class="status offline">Verificando processo...</div>
+  <div id="status">Aguardando status...</div>
+  <p class="uptime">Tempo ativo do painel: <span id="uptime">--</span></p>
+</main>
+<script>
+function sync() {
+  fetch("/api/status", {cache: "no-store"})
+    .then(function(response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    })
+    .then(function(data) {
+      var process = document.getElementById("process");
+      process.textContent = data.bot_process_running ? "Processo do bot ativo" : "Processo do bot parado";
+      process.className = "status " + (data.bot_process_running ? "online" : "offline");
+      document.getElementById("status").textContent = data.status || "Status indisponível";
+      document.getElementById("uptime").textContent = data.uptime || "--";
+    })
+    .catch(function(error) {
+      document.getElementById("process").textContent = "Monitor indisponível";
+      document.getElementById("process").className = "status offline";
+      document.getElementById("status").textContent = error.message;
+    });
+}
+sync();
+setInterval(sync, 5000);
+</script>
+</body>
+</html>"""
 
 HTML = """<!DOCTYPE html>
 <html lang="pt-BR">
@@ -751,27 +917,197 @@ setInterval(sync, 3000);
 </html>"""
 
 class Handler(BaseHTTPRequestHandler):
+    def _send_html(self, status, body):
+        encoded = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def _admin_login_page(self, message=""):
+        error = f'<p class="error">{html.escape(message)}</p>' if message else ""
+        return """<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mission Monitor · Acesso Admin</title>
+<style>
+  :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; background: #0b0e14; color: #f8fafc; }
+  * { box-sizing: border-box; }
+  body {
+    min-height: 100vh; margin: 0; padding: 24px; display: grid; place-items: center;
+    background: radial-gradient(ellipse at center top, #172033 0%, #0b0e14 62%);
+  }
+  .login-card {
+    width: min(100%, 390px); padding: 36px 30px 32px; border: 1px solid rgba(255,255,255,.08);
+    border-radius: 16px; background: #131822; box-shadow: 0 24px 70px rgba(0,0,0,.4);
+  }
+  .brand-icon {
+    width: 64px; height: 64px; margin: 0 auto 18px; padding: 5px; overflow: hidden;
+    border: 1px solid rgba(56,189,248,.3); border-radius: 16px; background: #1a2130;
+    box-shadow: 0 0 24px rgba(56,189,248,.09);
+  }
+  .brand-icon img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 11px; }
+  h1 { margin: 0; text-align: center; font-size: 1.2rem; font-weight: 800; }
+  .subtitle { margin: 8px 0 28px; text-align: center; color: #94a3b8; font-size: .85rem; }
+  .error {
+    margin: -10px 0 18px; padding: 10px 12px; border: 1px solid rgba(239,68,68,.35);
+    border-radius: 8px; background: rgba(239,68,68,.08); color: #fca5a5; font-size: .85rem;
+  }
+  label { display: block; margin: 18px 0 8px; color: #e2e8f0; font-size: .85rem; font-weight: 650; }
+  .field {
+    height: 45px; display: flex; align-items: center; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.1); border-radius: 8px; background: #1a2130;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .field:focus-within { border-color: #5865f2; box-shadow: 0 0 0 3px rgba(88,101,242,.16); }
+  .field-icon, .toggle-password {
+    width: 44px; height: 100%; flex: 0 0 44px; display: grid; place-items: center;
+    color: #94a3b8; background: rgba(255,255,255,.025);
+  }
+  .field-icon { border-right: 1px solid rgba(255,255,255,.07); }
+  .field-icon svg { width: 17px; height: 17px; }
+  input {
+    width: 100%; min-width: 0; height: 100%; padding: 0 12px; border: 0; outline: 0;
+    background: transparent; color: #f8fafc; font: inherit; font-size: .9rem;
+  }
+  input::placeholder { color: #718096; }
+  .toggle-password {
+    border: 0; border-left: 1px solid rgba(255,255,255,.07); cursor: pointer;
+  }
+  .toggle-password:hover { color: #38bdf8; }
+  .toggle-password svg { width: 17px; height: 17px; }
+  .submit {
+    width: 100%; height: 46px; margin-top: 18px; display: flex; align-items: center;
+    justify-content: center; gap: 9px; border: 0; border-radius: 9px;
+    background: #5865f2; color: #fff; font: inherit; font-size: .9rem; font-weight: 800;
+    cursor: pointer; box-shadow: 0 7px 20px rgba(88,101,242,.25);
+    transition: background .15s ease, transform .15s ease;
+  }
+  .submit:hover { background: #6875ff; transform: translateY(-1px); }
+  .submit svg { width: 16px; height: 16px; }
+  .footer { margin: 22px 0 0; text-align: center; color: #718096; font-size: .72rem; }
+  @media (max-width: 420px) { .login-card { padding: 30px 22px 26px; } }
+</style>
+</head>
+<body>
+<main class="login-card">
+  <div class="brand-icon">
+    <img src="/logo.png" alt="Logo DiscordMission">
+  </div>
+  <h1>Mission Monitor</h1>
+  <p class="subtitle">Acesso administrativo do DiscordMission</p>
+  {{ERROR}}
+  <form method="post" action="/admin/login" autocomplete="on">
+    <label for="username">Usuário</label>
+    <div class="field">
+      <span class="field-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8" r="3.2"/><path d="M5.5 20v-1.4a6.5 6.5 0 0 1 13 0V20Z"/>
+        </svg>
+      </span>
+      <input id="username" name="username" autocomplete="username" placeholder="Digite seu usuário" required autofocus>
+    </div>
+    <label for="password">Senha</label>
+    <div class="field">
+      <span class="field-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 2 2m-5 1 2 2"/>
+        </svg>
+      </span>
+      <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Digite sua senha" required>
+      <button class="toggle-password" type="button" id="toggle-password" aria-label="Mostrar senha" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/>
+          <circle cx="12" cy="12" r="2.5"/>
+        </svg>
+      </button>
+    </div>
+    <button class="submit" type="submit">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 7 15 12l-5 5M15 12H4"/><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/>
+      </svg>
+      Entrar no Painel
+    </button>
+  </form>
+  <p class="footer">DiscordMission · Monitor 24/7 · Sessão protegida</p>
+</main>
+<script>
+var passwordInput = document.getElementById("password");
+var togglePassword = document.getElementById("toggle-password");
+togglePassword.addEventListener("click", function() {
+  var showPassword = passwordInput.type === "password";
+  passwordInput.type = showPassword ? "text" : "password";
+  togglePassword.setAttribute("aria-pressed", String(showPassword));
+  togglePassword.setAttribute("aria-label", showPassword ? "Ocultar senha" : "Mostrar senha");
+});
+</script>
+</body>
+</html>""".replace("{{ERROR}}", error)
+
+    def _status_payload(self, is_admin):
+        mins = int((time.time() - START_TS) // 60)
+        uptime = f"{mins // 60}h {mins % 60}m" if mins >= 60 else f"{mins} min"
+        bot_process_running = bool(CURRENT_PROC and CURRENT_PROC.poll() is None)
+        if not is_admin:
+            return {
+                "status": STATE["status"],
+                "bot_process_running": bot_process_running,
+                "uptime": uptime,
+            }
+
+        total_hrs = STATE["base_hours"] + STATE["session_hours"]
+        curr_t, t_name, t_goal, t_pct, t_eta, max_pct, max_eta = get_tier_info(total_hrs)
+        return {
+            "status": STATE["status"],
+            "online": STATE["online"],
+            "counted": STATE["counted"],
+            "session_hours": STATE["session_hours"],
+            "viewers": STATE["viewers"],
+            "media": STATE["media"],
+            "game_status": STATE["game_status"],
+            "game_name": STATE["game_name"],
+            "reconnects": STATE["reconnects"],
+            "curr_tier": curr_t,
+            "tier_name": t_name,
+            "tier_goal": t_goal,
+            "tier_pct": t_pct,
+            "tier_eta": t_eta,
+            "max_pct": max_pct,
+            "max_eta": max_eta,
+            "uptime": uptime,
+            "events": list(ADMIN_EVENTS),
+        }
+
     def do_GET(self):
-        parsed_path = urlsplit(self.path)
-        path = parsed_path.path
-        query_token = parse_qs(parsed_path.query).get("token", [""])[0]
-        header_token = self.headers.get("X-Panel-Token", "")
-        configured_token = os.environ.get("PANEL_TOKEN")
-        query_token_valid = bool(query_token) and configured_token is not None and hmac.compare_digest(query_token, configured_token)
-        header_token_valid = bool(header_token) and configured_token is not None and hmac.compare_digest(header_token, configured_token)
-        if path in ("/", "/api/status") and configured_token is not None and not (query_token_valid or header_token_valid):
-            self.send_error(401)
+        path = urlsplit(self.path).path
+        if path == "/":
+            self._send_html(200, PUBLIC_HTML)
             return
 
-        if path == "/":
+        if path == "/admin":
+            if not admin_credentials_configured():
+                self._send_html(503, self._admin_login_page("Admin não configurado no ambiente."))
+                return
+            if not has_admin_session(self.headers.get("Cookie", "")):
+                self._send_html(200, self._admin_login_page())
+                return
             page = HTML.replace(
-                '<meta name="panel-token" content="">',
-                f'<meta name="panel-token" content="{html.escape(query_token if query_token_valid else header_token if header_token_valid else "", quote=True)}">',
+                '<div class="topbar">',
+                '<div class="topbar"><a href="/admin/logout" style="color:#94a3b8">Sair</a>',
+                1,
             )
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self._send_html(200, page)
+        elif path == "/admin/logout":
+            revoke_admin_session(self.headers.get("Cookie", ""))
+            self.send_response(303)
+            self.send_header("Location", "/admin")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Set-Cookie", "admin_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0")
             self.end_headers()
-            self.wfile.write(page.encode("utf-8"))
         elif path == "/logo.png" and os.path.exists("assets/logo.png"):
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
@@ -780,36 +1116,75 @@ class Handler(BaseHTTPRequestHandler):
             with open("assets/logo.png", "rb") as img_f:
                 self.wfile.write(img_f.read())
         elif path == "/api/status":
+            is_admin = admin_credentials_configured() and has_admin_session(self.headers.get("Cookie", ""))
+            payload = self._status_payload(is_admin)
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Vary", "Cookie")
+            body = json.dumps(payload).encode("utf-8")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            total_hrs = STATE["base_hours"] + STATE["session_hours"]
-            curr_t, t_name, t_goal, t_pct, t_eta, max_pct, max_eta = get_tier_info(total_hrs)
-            mins = int((time.time() - START_TS) // 60)
-            payload = {
-                "status": STATE["status"],
-                "online": STATE["online"],
-                "counted": STATE["counted"],
-                "session_hours": STATE["session_hours"],
-                "viewers": STATE["viewers"],
-                "media": STATE["media"],
-                "game_status": STATE["game_status"],
-                "game_name": STATE["game_name"],
-                "reconnects": STATE["reconnects"],
-                "curr_tier": curr_t,
-                "tier_name": t_name,
-                "tier_goal": t_goal,
-                "tier_pct": t_pct,
-                "tier_eta": t_eta,
-                "max_pct": max_pct,
-                "max_eta": max_eta,
-                "uptime": f"{mins // 60}h {mins % 60}m" if mins >= 60 else f"{mins} min",
-                "events": list(EVENTS)
-            }
-            self.wfile.write(json.dumps(payload).encode("utf-8"))
+            self.wfile.write(body)
         else:
             self.send_response(404)
             self.end_headers()
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        if path != "/admin/login":
+            self.send_error(404)
+            return
+        if not admin_credentials_configured():
+            self._send_html(503, self._admin_login_page("Admin não configurado no ambiente."))
+            return
+
+        remote_ip = self.client_address[0]
+        if admin_login_limited(remote_ip):
+            self._send_html(429, self._admin_login_page("Muitas tentativas. Tente novamente mais tarde."))
+            return
+
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_error(400)
+            return
+        if content_length <= 0 or content_length > 4096:
+            self.send_error(400)
+            return
+        form_data = self.rfile.read(content_length).decode("utf-8", "replace")
+        form = parse_qs(form_data, keep_blank_values=True)
+        submitted_username = form.get("username", [""])[0]
+        submitted_password = form.get("password", [""])[0]
+        username_valid = hmac.compare_digest(
+            submitted_username.encode("utf-8"),
+            os.environ["ADMIN_USERNAME"].encode("utf-8"),
+        )
+        password_valid = hmac.compare_digest(
+            submitted_password.encode("utf-8"),
+            os.environ["ADMIN_PASSWORD"].encode("utf-8"),
+        )
+        if not (username_valid and password_valid):
+            record_admin_login_failure(remote_ip)
+            self._send_html(401, self._admin_login_page("Usuário ou senha inválidos."))
+            return
+
+        with ADMIN_LOGIN_LOCK:
+            ADMIN_LOGIN_FAILURES.pop(remote_ip, None)
+        session_id = create_admin_session()
+        session_cookie = SimpleCookie()
+        session_cookie["admin_session"] = session_id
+        session_cookie["admin_session"]["httponly"] = True
+        session_cookie["admin_session"]["secure"] = True
+        session_cookie["admin_session"]["samesite"] = "Strict"
+        session_cookie["admin_session"]["path"] = "/"
+        session_cookie["admin_session"]["max-age"] = ADMIN_SESSION_MAX_AGE
+        self.send_response(303)
+        self.send_header("Location", "/admin")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Set-Cookie", session_cookie.output(header="", sep="").strip())
+        self.end_headers()
+
     def log_message(self, *args):
         pass
 

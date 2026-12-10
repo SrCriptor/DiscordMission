@@ -161,59 +161,59 @@ def watchdog_loop():
 def fetch_discord_base_hours():
     """Detecta automaticamente o nível exato (1 a 10) pelo hash do simple_icon_url"""
     time.sleep(5)
-    try:
-        if not os.path.exists("session.json"):
-            return
-        with open("session.json", "r", encoding="utf-8") as f:
-            sess = json.load(f)
-        token = sess.get("token") or sess.get("main_token") or ""
-        cookie = sess.get("cookie") or sess.get("cf_clearance") or ""
-        if not token:
-            return
+    while True:
+        try:
+            if os.path.exists("session.json"):
+                with open("session.json", "r", encoding="utf-8") as f:
+                    sess = json.load(f)
+                token = sess.get("token") or sess.get("main_token") or ""
+                cookie = sess.get("cookie") or sess.get("cf_clearance") or ""
+                if token:
+                    headers = {
+                        "Authorization": token,
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                        "Accept": "*/*"
+                    }
+                    if cookie:
+                        headers["Cookie"] = cookie if "cf_clearance=" in cookie else f"cf_clearance={cookie}"
 
-        headers = {
-            "Authorization": token,
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Accept": "*/*"
-        }
-        if cookie:
-            headers["Cookie"] = cookie if "cf_clearance=" in cookie else f"cf_clearance={cookie}"
+                    base_api = "https://discord" + ".com/api/v9/users/"
+                    req_me = urllib.request.Request(base_api + "@me", headers=headers)
+                    with urllib.request.urlopen(req_me, timeout=10) as resp:
+                        uid = json.loads(resp.read().decode()).get("id")
 
-        base_api = "https://discord" + ".com/api/v9/users/"
-        req_me = urllib.request.Request(base_api + "@me", headers=headers)
-        with urllib.request.urlopen(req_me, timeout=10) as resp:
-            uid = json.loads(resp.read().decode()).get("id")
+                    if uid:
+                        req_prof = urllib.request.Request(f"{base_api}{uid}/profile?with_mutual_guilds=false", headers=headers)
+                        with urllib.request.urlopen(req_prof, timeout=10) as resp:
+                            prof = json.loads(resp.read().decode())
 
-        if not uid:
-            return
+                        icon_tiers = {
+                            "c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38": 1.0,
+                            "2e25ba794f6f371ea0f52eb2d3c8fb2b04094a56f388515e13a9bd6d7949a018": 5.0,
+                            "4e847b4dca20fbf1c56d3a47cac3c9204f02113c9d5a270ebebdf12909c75848": 20.0,
+                            "27d0e6939f13dcf113243fc9eac642b15e9764ad891e06c5ed78d45a17678582": 75.0,
+                            "af681483be2035f14b0f2bfe2e25a8944c97149172938888ca1008edbe037aad": 150.0,
+                            "e69a0c86a476c9782ea1d3e7b5ba308eec3d9d6a3eae6ab8af3180f67d16b468": 300.0,
+                            "06b6206db966635cf626651bdb94eacce5a23ab05dc7f600f7d31aa482b2058c": 500.0,
+                            "1a3b9120ecd64c342083c37980b225d29ebf4544da6ab546c9268f87904c9dfe": 1000.0,
+                            "85f714b90ed3ceb1e00e1f2069bf3ebd564962fa940c92540061537a045e54ab": 2000.0,
+                            "61331d04b7a9542b38bfa59583360c0b9b93c6496a04f99c0ab37fa1d83ec58a": 5000.0,
+                        }
 
-        req_prof = urllib.request.Request(f"{base_api}{uid}/profile?with_mutual_guilds=false", headers=headers)
-        with urllib.request.urlopen(req_prof, timeout=10) as resp:
-            prof = json.loads(resp.read().decode())
-
-        icon_tiers = {
-            "c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38": 1.0,
-            "2e25ba794f6f371ea0f52eb2d3c8fb2b04094a56f388515e13a9bd6d7949a018": 5.0,
-            "4e847b4dca20fbf1c56d3a47cac3c9204f02113c9d5a270ebebdf12909c75848": 20.0,
-            "27d0e6939f13dcf113243fc9eac642b15e9764ad891e06c5ed78d45a17678582": 75.0,
-            "af681483be2035f14b0f2bfe2e25a8944c97149172938888ca1008edbe037aad": 150.0,
-            "e69a0c86a476c9782ea1d3e7b5ba308eec3d9d6a3eae6ab8af3180f67d16b468": 300.0,
-            "06b6206db966635cf626651bdb94eacce5a23ab05dc7f600f7d31aa482b2058c": 500.0,
-            "1a3b9120ecd64c342083c37980b225d29ebf4544da6ab546c9268f87904c9dfe": 1000.0,
-            "85f714b90ed3ceb1e00e1f2069bf3ebd564962fa940c92540061537a045e54ab": 2000.0,
-            "61331d04b7a9542b38bfa59583360c0b9b93c6496a04f99c0ab37fa1d83ec58a": 5000.0,
-        }
-
-        for badge in prof.get("badges", []):
-            if badge.get("id") == "streaming":
-                icon_url = str(badge.get("simple_icon_url", ""))
-                for h_code, base_hrs in icon_tiers.items():
-                    if h_code in icon_url and base_hrs > STATE["base_hours"]:
-                        STATE["base_hours"] = base_hrs
-                        add_event("ok", f"Nível do emblema detectado automaticamente (base: {base_hrs:.0f}h)")
-                break
-    except Exception:
-        pass
+                        for badge in prof.get("badges", []):
+                            if badge.get("id") == "streaming":
+                                icon_url = str(badge.get("simple_icon_url", ""))
+                                for h_code, base_hrs in icon_tiers.items():
+                                    if h_code in icon_url:
+                                        changed = STATE["base_hours"] != base_hrs
+                                        STATE["base_hours"] = base_hrs
+                                        if changed:
+                                            add_event("ok", f"Nível do emblema detectado automaticamente (base: {base_hrs:.0f}h)")
+                                        break
+                                break
+        except Exception as exc:
+            print(f"[PANEL BASE HOURS FAIL] {exc}", flush=True)
+        time.sleep(600)
 
 def fmt_eta(hours_left):
     if hours_left <= 0:

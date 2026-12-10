@@ -164,8 +164,15 @@ def fetch_discord_base_hours():
     while True:
         try:
             if os.path.exists("session.json"):
-                with open("session.json", "r", encoding="utf-8") as f:
-                    sess = json.load(f)
+                for attempt in range(3):
+                    try:
+                        with open("session.json", "r", encoding="utf-8") as f:
+                            sess = json.load(f)
+                        break
+                    except (OSError, UnicodeError, json.JSONDecodeError):
+                        if attempt == 2:
+                            raise
+                        time.sleep(0.3)
                 token = sess.get("token") or sess.get("main_token") or ""
                 cookie = sess.get("cookie") or sess.get("cf_clearance") or ""
                 if token:

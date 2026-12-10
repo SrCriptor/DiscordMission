@@ -87,13 +87,16 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
     WH_COOLDOWNS[key] = now
     embed = {
         "author": {
-            "name": "DISCORDMISSION  /  CENTRAL DE MONITORAMENTO",
+            "name": "DISCORDMISSION · MONITOR",
             "url": "https://discordmission.onrender.com",
             "icon_url": "https://discordmission.onrender.com/webhook-avatar.png",
         },
         "title": str(title or "Atualização do monitoramento")[:256],
         "description": str(desc or "Sem detalhes adicionais.")[:4096],
         "color": int(color),
+        "thumbnail": {
+            "url": "https://discordmission.onrender.com/logo.png",
+        },
         "footer": {
             "text": "Monitoramento automático • DiscordMission",
         },
@@ -420,6 +423,7 @@ def process_line(line):
     elif "alt account connected" in low:
         add_event("ok", "Conta secundária conectada")
     elif "watching stream" in low:
+        STATE["viewers"] = "1"
         add_event("ok", "Conta secundária assistindo à live")
     elif "go live created" in low or "broadcasting live" in low:
         LAST_ACTIVITY = time.time()
@@ -433,6 +437,7 @@ def process_line(line):
                 [
                     {"name": "🎮 Jogo", "value": os.environ.get("GAME_NAME") or "Forza Horizon 5", "inline": True},
                     {"name": "📡 Transmissão", "value": "Go Live detectado", "inline": True},
+                    {"name": "👥 Espectadores", "value": f"{STATE['viewers']} assistindo", "inline": True},
                     {"name": "🖥️ Painel", "value": "[Abrir monitor](https://discordmission.onrender.com)", "inline": False},
                 ],
                 cooldown=600,

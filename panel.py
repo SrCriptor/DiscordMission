@@ -121,13 +121,21 @@ def add_event(kind, msg):
     ts = time.strftime("%H:%M")
     EVENTS.append({"ts": ts, "kind": kind, "msg": html.escape(msg)})
 
-def kill_bot():
+def kill_bot(graceful=True):
     global CURRENT_PROC
     if CURRENT_PROC and CURRENT_PROC.poll() is None:
         try:
-            CURRENT_PROC.kill()
-        except Exception:
-            pass
+            if graceful:
+                CURRENT_PROC.terminate()
+                try:
+                    CURRENT_PROC.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    CURRENT_PROC.kill()
+                    CURRENT_PROC.wait()
+            else:
+                CURRENT_PROC.kill()
+        except ProcessLookupError:
+            return
 
 def watchdog_loop():
     """Se o bot travar por mais de 60 segundos sem contar tempo, mata e reinicia"""
@@ -140,7 +148,7 @@ def watchdog_loop():
             STATE["viewers"] = "0"
             add_event("err", "Congelamento detectado (60s sem resposta) — reiniciando...")
             LAST_ACTIVITY = time.time()
-            kill_bot()
+            kill_bot(graceful=True)
 
 def fetch_discord_base_hours():
     """Detecta automaticamente o nível exato (1 a 10) pelo hash do simple_icon_url"""
@@ -225,7 +233,14 @@ def process_line(line):
     global LAST_MIN_LOG, LAST_ACTIVITY
     low = line.lower()
 
-    if "gateway · connected" in low:
+    if "stream ended" in low or "ended ·" in low:
+        STATE["online"] = False
+        STATE["status"] = "ENCERRANDO..."
+        STATE["viewers"] = "0"
+        add_event("warn", "Sessão encerrada — finalizando o processo...")
+        kill_bot(graceful=True)
+        return
+    elif "gateway · connected" in low:
         LAST_ACTIVITY = time.time()
         add_event("ok", "Conectado ao Discord com sucesso")
     elif "authenticated" in low:
@@ -312,7 +327,7 @@ def process_line(line):
             STATE["online"] = False
             STATE["viewers"] = "0"
             add_event("err", "Queda detectada — forçando reconexão agora...")
-            kill_bot()
+            kill_bot(graceful=True)
 
 def run_bot():
     global CURRENT_PROC, LAST_MIN_LOG, LAST_ACTIVITY

@@ -453,6 +453,29 @@ HTML = """<!DOCTYPE html>
     font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 14px;
     display: flex; justify-content: space-between; align-items: center;
   }
+  .panel-tools { display: flex; align-items: center; gap: 8px; }
+  .copy-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.09);
+    color: var(--muted); font: inherit; font-size: 11px; font-weight: 700;
+    padding: 3px 8px; border-radius: 999px; cursor: pointer;
+    transition: color .15s ease, border-color .15s ease, background .15s ease;
+  }
+  .copy-btn:hover {
+    color: var(--cyan); border-color: rgba(56,189,248,.45);
+    background: rgba(56,189,248,.08);
+  }
+  .copy-btn:active { transform: translateY(1px); }
+  .copy-btn.ok {
+    color: var(--green); border-color: rgba(34,197,94,.45);
+    background: rgba(34,197,94,.1);
+  }
+  .copy-btn svg { width: 11px; height: 11px; }
+  @media (max-width: 840px) {
+    .panel-title > span:first-child { min-width: 0; }
+    .panel-tools { flex-shrink: 0; }
+  }
   .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .kpi {
     background: var(--card); border: 1px solid rgba(255,255,255,0.05);
@@ -574,7 +597,18 @@ HTML = """<!DOCTYPE html>
     <div class="panel">
       <div class="panel-title">
         <span>O que está acontecendo agora</span>
-        <span style="color:#22c55e;">Ao vivo</span>
+        <div class="panel-tools">
+          <span style="color:#22c55e;">Ao vivo</span>
+          <button type="button" id="copy-log" class="copy-btn" title="Copiar log"
+                  aria-label="Copiar log do painel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2"/>
+              <path d="M5 15V5a2 2 0 0 1 2-2h10"/>
+            </svg>
+            <span id="copy-log-label">Copiar</span>
+          </button>
+        </div>
       </div>
       <div class="feed" id="feed"></div>
       <div class="foot">
@@ -633,6 +667,61 @@ function sync() {
     })
     .catch(function(e) {});
 }
+function buildLogText() {
+  var out = ["DiscordMission · log do painel · " + new Date().toLocaleString("pt-BR")];
+  var nodes = document.querySelectorAll("#feed .ev");
+  for (var i = nodes.length - 1; i >= 0; i--) {
+    var msgEl = nodes[i].querySelector("span:first-child");
+    if (!msgEl) continue;
+    var tsEl = nodes[i].querySelector(".ev-ts");
+    out.push("[" + (tsEl ? tsEl.textContent : "--:--") + "] " + msgEl.textContent);
+  }
+  return out.join("\n");
+}
+
+function writeClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text);
+  }
+  return new Promise(function (resolve, reject) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy") ? resolve() : reject(new Error("execCommand"));
+    } catch (e) {
+      reject(e);
+    } finally {
+      document.body.removeChild(ta);
+    }
+  });
+}
+
+function flashCopyState(btn, label, text, ok) {
+  btn.classList.toggle("ok", ok);
+  label.textContent = text;
+  clearTimeout(btn._t);
+  btn._t = setTimeout(function () {
+    btn.classList.remove("ok");
+    label.textContent = "Copiar";
+  }, 1600);
+}
+
+document.getElementById("copy-log").addEventListener("click", function () {
+  var btn = this;
+  var label = document.getElementById("copy-log-label");
+  var text = buildLogText();
+  if (text.split("\n").length <= 1) {
+    flashCopyState(btn, label, "Sem eventos", false);
+    return;
+  }
+  writeClipboard(text)
+    .then(function () { flashCopyState(btn, label, "Copiado!", true); })
+    .catch(function () { flashCopyState(btn, label, "Falhou", false); });
+});
 updateClock();
 setInterval(updateClock, 1000);
 sync();

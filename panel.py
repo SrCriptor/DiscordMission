@@ -1,5 +1,6 @@
 import html, json, os, re, subprocess, threading, time, urllib.request
 import urllib.error
+import hmac
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -47,7 +48,7 @@ STDIN_RULES = [
     ("press enter to return to menu", lambda: ""),
 ]
 
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 WH_COOLDOWNS = {}
 
 def line_label(line: str) -> str:
@@ -396,6 +397,7 @@ HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="panel-token" content="">
 <title>Monitor da Live - Discord</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <style>
@@ -583,11 +585,12 @@ HTML = """<!DOCTYPE html>
   </div>
 </div>
 <script>
+var panelToken = document.querySelector('meta[name="panel-token"]').content;
 function updateClock() {
   document.getElementById("clock").textContent = new Date().toLocaleTimeString("pt-BR");
 }
 function sync() {
-  fetch("/api/status")
+  fetch("/api/status", panelToken ? {headers: {"X-Panel-Token": panelToken}} : {})
     .then(function(r) { return r.json(); })
     .then(function(d) {
       document.getElementById("status").textContent = d.status || "LIGANDO...";
@@ -640,19 +643,34 @@ setInterval(sync, 3000);
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/":
+        parsed_path = urlsplit(self.path)
+        path = parsed_path.path
+        query_token = parse_qs(parsed_path.query).get("token", [""])[0]
+        header_token = self.headers.get("X-Panel-Token", "")
+        configured_token = os.environ.get("PANEL_TOKEN")
+        query_token_valid = bool(query_token) and configured_token is not None and hmac.compare_digest(query_token, configured_token)
+        header_token_valid = bool(header_token) and configured_token is not None and hmac.compare_digest(header_token, configured_token)
+        if path in ("/", "/api/status") and configured_token is not None and not (query_token_valid or header_token_valid):
+            self.send_error(401)
+            return
+
+        if path == "/":
+            page = HTML.replace(
+                '<meta name="panel-token" content="">',
+                f'<meta name="panel-token" content="{html.escape(query_token if query_token_valid else header_token if header_token_valid else "", quote=True)}">',
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(HTML.encode("utf-8"))
-        elif self.path == "/logo.png" and os.path.exists("assets/logo.png"):
+            self.wfile.write(page.encode("utf-8"))
+        elif path == "/logo.png" and os.path.exists("assets/logo.png"):
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             with open("assets/logo.png", "rb") as img_f:
                 self.wfile.write(img_f.read())
-        elif self.path == "/api/status":
+        elif path == "/api/status":
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()

@@ -2623,7 +2623,7 @@ class GatewayStreamEngine:
         elif event_type == "STREAM_CREATE":
             self.stream_key = d.get("stream_key", "")
             self.rtc_server_id = d.get("rtc_server_id", "")
-            C.ok("stream", f"Go Live created! stream_key: {C.CYAN}{self.stream_key}{C.RESET}")
+            C.ok("stream", "Go Live created (stream key received)")
             self.stream_connected = True
             self.stream_ever_active = True
             self._stream_recreate_attempts = 0

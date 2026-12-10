@@ -100,11 +100,6 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
     WH_COOLDOWNS[key] = now
     avatar_url = "https://discordmission.onrender.com/webhook-avatar.png"
     embed = {
-        "author": {
-            "name": "MISSION MONITOR • STATUS 24/7",
-            "url": "https://discordmission.onrender.com",
-            "icon_url": avatar_url,
-        },
         "title": str(title or "Atualização do monitoramento")[:256],
         "description": str(desc or "Sem detalhes adicionais.")[:4096],
         "color": int(color),
@@ -127,7 +122,7 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
             })
         embed["fields"] = clean_fields
     body = json.dumps({
-        "username": "Mission Monitor [APP]",
+        "username": "MISSION MONITOR • STATUS 24/7",
         "avatar_url": avatar_url,
         "allowed_mentions": {"parse": []},
         "embeds": [embed],
@@ -251,20 +246,30 @@ def redact_admin_log(line):
         line,
     )
     line = re.sub(
-        r"""(?i)(["']?(?:authorization|[\w.-]*(?:token|cookie|secret|password|session[_-]?id|stream[_-]?key)|cf_clearance)["']?\s*:\s*["']?)([^"'\s,}]+)""",
+        r"""(?i)(["']?(?:authorization|[\w.-]*(?:token|cookie|secret|password|session[_-]?id|stream[_-]?key|user[_-]?id|guild[_-]?id|channel[_-]?id|server[_-]?id|ssrc)|cf_clearance)["']?\s*:\s*["']?)([^"'\s,}]+)""",
         r"\1[REDACTED]",
         line,
     )
     line = re.sub(
-        r"(?i)(\b(?:authorization|[\w.-]*(?:token|cookie|secret|password|session[_-]?id|stream[_-]?key)|cf_clearance)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)",
+        r"(?i)(\b(?:authorization|[\w.-]*(?:token|cookie|secret|password|session[_-]?id|stream[_-]?key|user[_-]?id|guild[_-]?id|channel[_-]?id|server[_-]?id|ssrc)|cf_clearance)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)",
         r"\1[REDACTED]",
         line,
     )
-    return re.sub(
+    line = re.sub(
         r"(?i)([?&](?:[\w.-]*(?:token|secret|password|session[_-]?id|stream[_-]?key)|key)=)[^&\s]+",
         r"\1[REDACTED]",
         line,
     )
+    line = re.sub(r"(?i)(gateway authenticated\s*\()[^)]*(\))", r"\1[account hidden]\2", line)
+    line = re.sub(r"(?i)(alt account connected\s*\()[^)]*(\))", r"\1[account hidden]\2", line)
+    line = re.sub(r"(?i)(server verified:\s*).+", r"\1[server details hidden]", line)
+    line = re.sub(r"(?i)(voice channel verified:\s*)#[^\r\n]*", r"\1[channel details hidden]", line)
+    line = re.sub(r"(?i)(alt account joined voice channel\s*)#?[^\s(]+(?:\s*\([^)]*\))?", r"\1[channel hidden]", line)
+    line = re.sub(r"(?i)(voice channel connection detected:\s*)#[^\r\n]*", r"\1[channel hidden]", line)
+    line = re.sub(r"(?i)(user moved to another voice channel\s*\()[^)]*(\))", r"\1[channel hidden]\2", line)
+    line = re.sub(r"(?i)(voice server:\s*)[^\s\r\n]+", r"\1[endpoint hidden]", line)
+    line = re.sub(r"(?i)(voice state updated\s*\(session:\s*)[^)]+", r"\1[session hidden]", line)
+    return re.sub(r"(?i)(ssrc\s*=\s*)\d+", r"\1[redacted]", line)
 
 def add_admin_event(line):
     safe_line = TERMINAL_ESCAPE_RE.sub("", line)
@@ -483,16 +488,16 @@ def process_line(line):
             add_event("live", "Transmissão ao vivo iniciada!")
             send_wh(
                 "live_ok",
-                "🟢 Transmissão & Farm Ativos!",
-                "Conexão estabelecida com sucesso. O Go Live (`H.264/Opus`) e a telemetria de horas (`/science`) já estão rodando em paralelo.",
+                "🟢 Transmissão & Farm Ativos",
+                "Conexão estabelecida com sucesso.\nO **Go Live** (`H.264/Opus`) e a telemetria (`/science`) já estão operando em paralelo.\n" + "⎯" * 40,
                 0x22C55E,
                 [
-                    {"name": "🎮 Jogo Ativo", "value": f"`{os.environ.get('GAME_NAME') or 'Forza Horizon 5'}`", "inline": True},
+                    {"name": "🎯 Jogo Ativo", "value": f"`{os.environ.get('GAME_NAME') or 'Forza Horizon 5'}`", "inline": True},
+                    {"name": "\u200b", "value": "\u200b", "inline": True},
                     {"name": "⚡ Farm Duplo", "value": "`Live + Tempo de Jogo`", "inline": True},
-                    {"name": "\u200b", "value": "\u200b", "inline": True},
                     {"name": "📡 Transmissão", "value": "`Go Live detectado`", "inline": True},
-                    {"name": "👥 Espectadores", "value": f"`{STATE['viewers']} assistindo`", "inline": True},
                     {"name": "\u200b", "value": "\u200b", "inline": True},
+                    {"name": "👥 Espectadores", "value": f"`{STATE['viewers']} assistindo`", "inline": True},
                     {"name": "\u200b", "value": "\u200b", "inline": True},
                     {"name": "🌐 Painel Web", "value": "[Abrir Monitor da Live](https://discordmission.onrender.com)", "inline": True},
                     {"name": "\u200b", "value": "\u200b", "inline": True},
@@ -596,7 +601,6 @@ def run_bot():
             raw = CURRENT_PROC.stdout.read(1)
             if not raw:
                 break
-            print(raw, end="", flush=True)
             pending += raw
             clean = ANSI_RE.sub("", pending).strip()
             if clean:
@@ -613,6 +617,7 @@ def run_bot():
                             print(f"[panel] unable to answer stream prompt: {exc}", flush=True)
                         break
             if raw == "\n":
+                print(redact_admin_log(ANSI_RE.sub("", pending)), end="", flush=True)
                 if clean:
                     add_admin_event(clean)
                     try:
@@ -623,6 +628,7 @@ def run_bot():
 
         clean = ANSI_RE.sub("", pending).strip()
         if clean:
+            print(redact_admin_log(clean), flush=True)
             add_admin_event(clean)
             try:
                 process_line(clean)
@@ -1363,7 +1369,7 @@ function updateTierIcon(id, badge, label) {
   wrapper.hidden = false;
 }
 function decodeAdminLog(value) {
-  var entities = {"&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#x27;": "'"};
+  var entities = {"&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\\\"", "&#x27;": "'"};
   return String(value || "").replace(/&(?:amp|lt|gt|quot|#x27);/gi, function(entity) {
     return entities[entity.toLowerCase()] || entity;
   });
@@ -1905,12 +1911,10 @@ togglePassword.addEventListener("click", function() {
             self.end_headers()
             self.wfile.write(body)
         elif path == "/api/status":
-            is_admin = load_admin_credentials() is not None and has_admin_session(self.headers.get("Cookie", ""))
-            payload = self._status_payload(is_admin)
+            payload = self._status_payload(False)
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Vary", "Cookie")
             body = json.dumps(payload).encode("utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

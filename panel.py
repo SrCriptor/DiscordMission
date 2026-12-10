@@ -740,6 +740,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
   }
   .signal-core {
     --signal-color: #06b6d4; --signal-glow: rgba(6,182,212,.28);
+    --signal-pulse-duration: 1.6s; --signal-pulse-delay: .8s;
     position: relative; z-index: 1; isolation: isolate; display: flex; width: 76px; height: 76px; flex: 0 0 76px;
     align-items: center; justify-content: center; overflow: visible;
     padding: 0; border: 1.5px solid rgba(56,189,248,.55); border-radius: 50%;
@@ -750,12 +751,14 @@ PUBLIC_HTML = """<!DOCTYPE html>
   }
   .signal-core::before, .signal-core::after {
     position: absolute; top: 50%; left: 50%; z-index: 3;
-    width: 100%; height: 100%; border: 1.5px solid rgba(6,182,212,.78);
-    border-radius: 50%; box-shadow: 0 0 14px rgba(6,182,212,.38);
+    width: 100%; height: 100%; border: 1.5px solid var(--signal-color);
+    border-radius: 50%; box-shadow: 0 0 14px var(--signal-glow);
     content: ""; opacity: 0; pointer-events: none; transform: translate(-50%, -50%);
   }
-  .signal-core.is-active::before { animation: sonarPulse 2.4s infinite ease-out; }
-  .signal-core.is-active::after { animation: sonarPulse 2.4s 1.2s infinite ease-out; }
+  .signal-core.is-active::before { animation: sonarPulse var(--signal-pulse-duration) infinite ease-out; }
+  .signal-core.is-active::after {
+    animation: sonarPulse var(--signal-pulse-duration) var(--signal-pulse-delay) infinite ease-out;
+  }
   .signal-core:hover {
     transform: scale(1.08); border-color: rgba(52,211,153,.78);
     box-shadow: 0 0 34px rgba(6,182,212,.4), inset 0 0 20px rgba(16,185,129,.2);
@@ -875,9 +878,6 @@ PUBLIC_HTML = """<!DOCTYPE html>
   }
   @media (prefers-reduced-motion: reduce) {
     .status-pill.online .status-dot { animation: none; }
-    .signal-core.is-active::before, .signal-core.is-active::after {
-      animation: none; opacity: .45; transform: translate(-50%, -50%) scale(1.1);
-    }
   }
 </style>
 </head>
@@ -1110,6 +1110,8 @@ function stopSignalAudio(fadeDuration) {
 }
 function updateSignal(latencyMs, failed) {
   latestLatencyMs = failed ? Infinity : latencyMs;
+  var pulseDuration = "1.6s";
+  var pulseDelay = ".8s";
   audioProfile = failed || latencyMs > 350
     ? {frequency: 456, harmonicFrequency: 228, minGain: .0001, maxGain: .009, harmonicRatio: .35}
     : {frequency: 432, harmonicFrequency: 216, minGain: .0001, maxGain: .018, harmonicRatio: .35};
@@ -1120,8 +1122,12 @@ function updateSignal(latencyMs, failed) {
   }
   if (failed || latencyMs > 350) {
     signalQuality = {color: "#f59e0b", glow: "rgba(245,158,11,.38)", amplitude: 4, noise: .8, frequency: 432};
+    pulseDuration = ".9s";
+    pulseDelay = ".45s";
   } else if (latencyMs < 150) {
     signalQuality = {color: "#10b981", glow: "rgba(16,185,129,.38)", amplitude: 16, noise: 0, frequency: 432};
+    pulseDuration = "2.2s";
+    pulseDelay = "1.1s";
   } else {
     signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 10, noise: 0, frequency: 432};
   }
@@ -1129,6 +1135,8 @@ function updateSignal(latencyMs, failed) {
   var button = document.getElementById("pulse-button");
   button.style.setProperty("--signal-color", signalQuality.color);
   button.style.setProperty("--signal-glow", signalQuality.glow);
+  button.style.setProperty("--signal-pulse-duration", pulseDuration);
+  button.style.setProperty("--signal-pulse-delay", pulseDelay);
   document.getElementById("pulse-message").style.color = signalQuality.color;
 }
 function drawSignalWave(width, height, phase, amplitudeScale, opacity, lineWidth, shadowBlur) {
@@ -1263,6 +1271,8 @@ function setSignalMonitorActive(active, fadeDuration) {
     signalAnimationLastTime = null;
     button.style.setProperty("--signal-color", signalQuality.color);
     button.style.setProperty("--signal-glow", signalQuality.glow);
+    button.style.setProperty("--signal-pulse-duration", "1.6s");
+    button.style.setProperty("--signal-pulse-delay", ".8s");
     document.getElementById("pulse-message").textContent = "432 Hz • Medindo sinal…";
     document.getElementById("pulse-message").style.color = "#94a3b8";
     drawSignal();
@@ -1276,6 +1286,8 @@ function setSignalMonitorActive(active, fadeDuration) {
     stopSignalAudio(fadeDuration);
     button.style.setProperty("--signal-color", "#06b6d4");
     button.style.setProperty("--signal-glow", "rgba(6,182,212,.28)");
+    button.style.setProperty("--signal-pulse-duration", "1.6s");
+    button.style.setProperty("--signal-pulse-delay", ".8s");
     document.getElementById("pulse-message").textContent = "";
     document.getElementById("pulse-message").style.color = "#94a3b8";
   }

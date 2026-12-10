@@ -947,6 +947,7 @@ var signalAnimationFrame = 0;
 var signalAnimationLastTime = null;
 var audioPhase = 0;
 var latestLatencyMs = 0;
+var audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .015, maxGain: .07, harmonicRatio: .35};
 var signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 10, noise: 0, frequency: 432};
 var signalCanvas = document.getElementById("signal-canvas");
 var signalContext = signalCanvas.getContext("2d");
@@ -959,11 +960,11 @@ function startSignalAudio() {
   var harmonicGain = context.createGain();
   var now = context.currentTime;
   oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(signalQuality.frequency, now);
+  oscillator.frequency.setValueAtTime(audioProfile.frequency, now);
   harmonicOscillator.type = "sine";
-  harmonicOscillator.frequency.setValueAtTime(216, now);
-  gain.gain.setValueAtTime(.03, now);
-  harmonicGain.gain.setValueAtTime(.012, now);
+  harmonicOscillator.frequency.setValueAtTime(audioProfile.harmonicFrequency, now);
+  gain.gain.setValueAtTime(audioProfile.minGain, now);
+  harmonicGain.gain.setValueAtTime(audioProfile.minGain * audioProfile.harmonicRatio, now);
   oscillator.connect(gain);
   gain.connect(context.destination);
   harmonicOscillator.connect(harmonicGain);
@@ -1020,6 +1021,14 @@ function stopSignalAudio(fadeDuration) {
 }
 function updateSignal(latencyMs, failed) {
   latestLatencyMs = failed ? Infinity : latencyMs;
+  audioProfile = failed || latencyMs > 350
+    ? {frequency: 456, harmonicFrequency: 228, minGain: .008, maxGain: .035, harmonicRatio: .35}
+    : {frequency: 432, harmonicFrequency: 216, minGain: .015, maxGain: .07, harmonicRatio: .35};
+  if (sonarAudioContext && sonarAudioContext.state !== "closed") {
+    var audioTime = sonarAudioContext.currentTime;
+    if (sonarOscillator) sonarOscillator.frequency.setTargetAtTime(audioProfile.frequency, audioTime, .18);
+    if (sonarHarmonicOscillator) sonarHarmonicOscillator.frequency.setTargetAtTime(audioProfile.harmonicFrequency, audioTime, .18);
+  }
   if (failed || latencyMs > 350) {
     signalQuality = {color: "#f59e0b", glow: "rgba(245,158,11,.38)", amplitude: 4, noise: .8, frequency: 432};
   } else if (latencyMs < 150) {
@@ -1059,10 +1068,10 @@ function drawSignal(timestamp) {
   audioPhase += elapsed * Math.PI * 2 * (latestLatencyMs > 250 ? 1.25 : 1);
   if (sonarAudioContext && sonarAudioContext.state !== "closed" && sonarGain && sonarHarmonicGain) {
     var breath = (Math.sin(audioPhase) + 1) / 2;
-    var targetGain = .03 + breath * .13;
+    var targetGain = audioProfile.minGain + breath * (audioProfile.maxGain - audioProfile.minGain);
     var audioTime = sonarAudioContext.currentTime;
     sonarGain.gain.setTargetAtTime(targetGain, audioTime, .08);
-    sonarHarmonicGain.gain.setTargetAtTime(targetGain * .4, audioTime, .08);
+    sonarHarmonicGain.gain.setTargetAtTime(targetGain * audioProfile.harmonicRatio, audioTime, .08);
   }
   var width = signalCanvas.width;
   var height = signalCanvas.height;

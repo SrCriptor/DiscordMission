@@ -560,74 +560,160 @@ PUBLIC_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DiscordMission · Status da Live</title>
+<meta name="theme-color" content="#0b0e14">
+<title>DiscordMission · Central da Live</title>
 <style>
   :root {
-    color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark; font-family: "Segoe UI", Inter, system-ui, sans-serif;
     background: #0b0e14; color: #f8fafc;
+    --surface: rgba(19,24,34,.88); --card: #171e2b; --border: rgba(148,163,184,.13);
+    --muted: #94a3b8; --cyan: #38bdf8; --green: #22c55e;
   }
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   body {
-    min-height: 100vh; margin: 0; padding: 24px; display: grid; place-items: center;
+    min-height: 100vh; margin: 0; padding: 40px 22px; display: grid; place-items: center;
+    background:
+      radial-gradient(ellipse at 12% 0%, rgba(88,101,242,.13), transparent 38%),
+      radial-gradient(ellipse at 92% 18%, rgba(56,189,248,.09), transparent 30%),
+      #0b0e14;
   }
-  main { width: min(100%, 760px); }
-  .topbar, .panel {
-    border: 1px solid rgba(255,255,255,.07); border-radius: 16px;
-    background: #131822;
+  main { width: min(100%, 1040px); }
+  .topbar, .hero, .metric-card, .system-bar {
+    border: 1px solid var(--border); background: var(--surface);
+    box-shadow: 0 18px 60px rgba(0,0,0,.18);
   }
   .topbar {
-    display: flex; align-items: center; justify-content: space-between;
-    flex-wrap: wrap; gap: 16px; padding: 18px 20px; margin-bottom: 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    padding: 16px 20px; border-radius: 18px; backdrop-filter: blur(18px);
   }
-  .brand { display: flex; align-items: center; gap: 13px; }
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
   .brand-icon {
-    width: 48px; height: 48px; border: 1px solid rgba(56,189,248,.3);
-    border-radius: 13px; background: #1a2130; overflow: hidden;
+    width: 46px; height: 46px; flex: 0 0 46px; overflow: hidden;
+    border: 1px solid rgba(56,189,248,.28); border-radius: 14px; background: #1a2130;
   }
   .brand-icon img { width: 100%; height: 100%; object-fit: cover; }
-  .eyebrow { color: #38bdf8; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
-  h1 { margin: 3px 0 0; font-size: 18px; }
-  .subtitle { margin-top: 4px; color: #94a3b8; font-size: 12px; }
+  .brand-kicker { color: var(--cyan); font-size: 10px; font-weight: 800; letter-spacing: .15em; }
+  h1 { margin: 3px 0 0; font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
   .status-pill {
-    display: inline-flex; align-items: center; gap: 8px; padding: 8px 13px;
-    border: 1px solid rgba(245,158,11,.35); border-radius: 999px;
-    background: rgba(245,158,11,.12); color: #f59e0b; font-size: 11px; font-weight: 800;
+    display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto;
+    padding: 9px 13px; border: 1px solid rgba(148,163,184,.18); border-radius: 999px;
+    background: rgba(148,163,184,.08); color: #cbd5e1; font-size: 10px;
+    font-weight: 800; letter-spacing: .08em;
   }
   .status-pill.online {
-    border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.12); color: #22c55e;
+    border-color: rgba(34,197,94,.3); background: rgba(34,197,94,.09); color: #4ade80;
   }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  .panel { padding: 20px; }
-  .panel-title { color: #94a3b8; font-size: 12px; font-weight: 700; margin-bottom: 14px; }
-  .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .metric { padding: 16px; border: 1px solid rgba(255,255,255,.05); border-radius: 13px; background: #1a2130; }
-  .label { color: #94a3b8; font-size: 12px; }
-  .value { display: block; margin-top: 7px; color: #f8fafc; font-size: 18px; font-weight: 800; }
-  .value.accent { color: #38bdf8; font-variant-numeric: tabular-nums; }
+  .status-pill.preparing { border-color: rgba(56,189,248,.25); color: #7dd3fc; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .status-pill.online .status-dot { box-shadow: 0 0 12px rgba(74,222,128,.8); animation: status-pulse 1.8s ease-in-out infinite; }
+  .hero {
+    position: relative; display: flex; min-height: 245px; align-items: center;
+    justify-content: space-between; gap: 24px; overflow: hidden; margin-top: 18px;
+    padding: 34px 40px; border-radius: 22px;
+    background:
+      linear-gradient(115deg, rgba(25,34,50,.97), rgba(17,24,37,.95) 58%, rgba(20,33,48,.94));
+  }
+  .hero.is-live { border-color: rgba(56,189,248,.25); }
+  .hero::before {
+    position: absolute; top: -150px; right: 80px; width: 360px; height: 360px;
+    border-radius: 50%; background: rgba(56,189,248,.08); filter: blur(55px); content: "";
+  }
+  .hero-copy { position: relative; z-index: 1; max-width: 660px; }
+  .hero-kicker { display: inline-flex; align-items: center; gap: 9px; color: #7dd3fc; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+  .hero-kicker .status-dot { background: var(--cyan); }
+  .hero h2 { max-width: 15ch; margin: 16px 0 10px; font-size: clamp(29px, 4vw, 43px); line-height: 1.08; letter-spacing: -.045em; }
+  .hero-copy p { max-width: 54ch; margin: 0; color: #a7b3c5; font-size: 14px; line-height: 1.7; }
+  .signal-art {
+    position: relative; z-index: 1; display: grid; width: 150px; height: 150px;
+    flex: 0 0 150px; place-items: center; border: 1px solid rgba(56,189,248,.17);
+    border-radius: 50%; background: radial-gradient(circle, rgba(56,189,248,.1), rgba(56,189,248,.025) 62%, transparent 63%);
+  }
+  .signal-art::before, .signal-art::after {
+    position: absolute; inset: 14px; border: 1px solid rgba(56,189,248,.14);
+    border-radius: 50%; content: "";
+  }
+  .signal-art::after { inset: 29px; border-color: rgba(88,101,242,.24); }
+  .signal-core {
+    display: grid; width: 58px; height: 58px; place-items: center; z-index: 1;
+    border: 1px solid rgba(56,189,248,.32); border-radius: 18px;
+    background: linear-gradient(145deg, rgba(56,189,248,.2), rgba(88,101,242,.2));
+    box-shadow: 0 0 30px rgba(56,189,248,.16); color: #bae6fd; font-size: 21px;
+  }
+  .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+  .metric-card {
+    position: relative; min-width: 0; overflow: hidden; padding: 23px 25px 20px;
+    border-radius: 18px; background: linear-gradient(145deg, rgba(25,33,47,.96), rgba(19,25,37,.96));
+  }
+  .metric-card::after {
+    position: absolute; top: 0; left: 25px; width: 46px; height: 2px;
+    background: linear-gradient(90deg, var(--cyan), transparent); content: "";
+  }
+  .metric-card.viewers::after { background: linear-gradient(90deg, var(--green), transparent); }
+  .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .metric-label { color: #aab6c8; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .metric-icon {
+    display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center;
+    border: 1px solid rgba(56,189,248,.15); border-radius: 11px;
+    background: rgba(56,189,248,.07); color: #7dd3fc;
+  }
+  .viewers .metric-icon { border-color: rgba(34,197,94,.15); background: rgba(34,197,94,.07); color: #4ade80; }
+  .metric-icon svg { width: 17px; height: 17px; }
+  .metric-value {
+    display: block; margin-top: 23px; color: #f8fafc; font-size: clamp(32px, 4vw, 42px);
+    font-weight: 800; line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums;
+  }
   #counted {
-    display: inline-flex; min-width: 168px; min-height: 44px; align-items: center;
-    justify-content: center; padding: 0 12px; border: 1px solid rgba(56,189,248,.5);
-    border-radius: 6px; background: linear-gradient(135deg, rgba(56,189,248,.13), rgba(88,101,242,.12));
-    color: #38bdf8; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: 17px; letter-spacing: .06em;
-    animation: session-counter-glow 2.6s ease-in-out infinite;
+    color: #7dd3fc; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    letter-spacing: .015em;
   }
-  @keyframes session-counter-glow {
-    0%, 100% { box-shadow: 0 0 6px rgba(56,189,248,.12), inset 0 0 4px rgba(56,189,248,.06); }
-    50% { box-shadow: 0 0 16px rgba(56,189,248,.3), inset 0 0 10px rgba(56,189,248,.12); }
+  #viewers { color: #4ade80; }
+  .metric-note { margin: 12px 0 0; color: #738197; font-size: 12px; }
+  .system-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    margin-top: 16px; padding: 17px 22px; border-radius: 16px;
   }
-  .value.green { color: #22c55e; }
-  .footer {
-    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
-    margin-top: 15px; color: #64748b; font-size: 11px;
+  .system-item { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .system-indicator { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--muted); }
+  .system-indicator.online { background: var(--green); box-shadow: 0 0 10px rgba(34,197,94,.45); }
+  .system-copy { display: grid; gap: 3px; }
+  .system-label { color: #738197; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .system-value { color: #d7dfeb; font-size: 12px; font-weight: 700; }
+  .system-divider { width: 1px; height: 30px; background: var(--border); }
+  .page-footer {
+    display: flex; justify-content: space-between; gap: 12px; margin-top: 17px;
+    color: #64748b; font-size: 11px; line-height: 1.6;
   }
-  @media (max-width: 520px) {
-    body { padding: 14px; }
-    .metrics { grid-template-columns: 1fr; }
-    .topbar { align-items: flex-start; }
+  @keyframes status-pulse { 50% { opacity: .55; } }
+  @media (max-width: 680px) {
+    body { padding: 22px 15px; }
+    .hero { min-height: 215px; padding: 28px; }
+    .signal-art { width: 112px; height: 112px; flex-basis: 112px; }
+    .signal-art::before { inset: 10px; }
+    .signal-art::after { inset: 22px; }
+    .signal-core { width: 48px; height: 48px; border-radius: 15px; }
+    .metric-card { padding: 20px; }
+    .system-bar { padding: 15px 18px; }
+  }
+  @media (max-width: 500px) {
+    body { padding: 18px 12px; }
+    .topbar { flex-wrap: wrap; padding: 14px; }
+    .brand-icon { width: 40px; height: 40px; flex-basis: 40px; }
+    .brand-kicker { font-size: 9px; }
+    h1 { font-size: 15px; }
+    .status-pill { padding: 8px 10px; font-size: 9px; }
+    .hero { min-height: 0; padding: 25px 22px; }
+    .hero h2 { max-width: 13ch; font-size: 30px; }
+    .hero-copy p { font-size: 13px; }
+    .signal-art { display: none; }
+    .metrics { grid-template-columns: 1fr; gap: 12px; }
+    .metric-card { padding: 19px 21px; }
+    .metric-value { margin-top: 18px; }
+    .system-bar { align-items: flex-start; flex-wrap: wrap; gap: 15px 22px; }
+    .system-divider { display: none; }
+    .page-footer { flex-direction: column; gap: 5px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    #counted { animation: none; }
+    .status-pill.online .status-dot { animation: none; }
   }
 </style>
 </head>
@@ -637,41 +723,71 @@ PUBLIC_HTML = """<!DOCTYPE html>
     <div class="brand">
       <div class="brand-icon"><img src="/logo.png" alt="Logo DiscordMission"></div>
       <div>
-        <div class="eyebrow">DISCORDMISSION · STATUS PÚBLICO</div>
-        <h1>Monitor da transmissão</h1>
-        <div class="subtitle">Acompanhe o estado atual da live</div>
+        <div class="brand-kicker">DISCORDMISSION <span aria-hidden="true">/</span> LIVE STATUS</div>
+        <h1>Central da transmissão</h1>
       </div>
     </div>
-    <div id="status-pill" class="status-pill">
-      <span class="dot"></span><span id="status">Verificando...</span>
+    <div id="status-pill" class="status-pill" role="status" aria-live="polite">
+      <span class="status-dot"></span><span id="status">CONECTANDO</span>
     </div>
   </header>
-  <section class="panel">
-    <div class="panel-title">Resumo ao vivo</div>
-    <div class="metrics">
-      <div class="metric">
-        <span class="label">Transmissão</span>
-        <strong id="live-state" class="value">Verificando...</strong>
-      </div>
-      <div class="metric">
-        <span class="label">Sessão atual</span>
-        <strong id="counted" class="value accent">--</strong>
-      </div>
-      <div class="metric">
-        <span class="label">Assistindo</span>
-        <strong id="viewers" class="value green">--</strong>
-      </div>
-      <div class="metric">
-        <span class="label">Processo do bot</span>
-        <strong id="process" class="value">Verificando...</strong>
-      </div>
+  <section id="hero" class="hero">
+    <div class="hero-copy">
+      <div class="hero-kicker"><span class="status-dot"></span> ACOMPANHAMENTO EM TEMPO REAL</div>
+      <h2 id="live-state">Preparando o monitor</h2>
+      <p id="live-description">Os indicadores públicos da transmissão serão atualizados automaticamente.</p>
     </div>
-    <div class="footer">
-      <span>Atualiza automaticamente a cada 5 segundos</span>
-      <span>Monitor ativo há <strong id="uptime">--</strong></span>
-    </div>
+    <div class="signal-art" aria-hidden="true"><div class="signal-core">▶</div></div>
   </section>
-  <p class="footer">Resumo público sem credenciais, logs ou detalhes de conexão.</p>
+  <section class="metrics" aria-label="Indicadores da transmissão">
+    <article class="metric-card session">
+      <div class="metric-head">
+        <span class="metric-label">Tempo desta sessão</span>
+        <span class="metric-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+          </svg>
+        </span>
+      </div>
+      <strong id="counted" class="metric-value">00h 00m 00s</strong>
+      <p id="count-note" class="metric-note">Tempo contado nesta transmissão</p>
+    </article>
+    <article class="metric-card viewers">
+      <div class="metric-head">
+        <span class="metric-label">Espectadores</span>
+        <span class="metric-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/>
+            <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </span>
+      </div>
+      <strong id="viewers" class="metric-value">0</strong>
+      <p id="viewers-note" class="metric-note">Pessoas acompanhando agora</p>
+    </article>
+  </section>
+  <section class="system-bar" aria-label="Estado do serviço">
+    <div class="system-item">
+      <span id="process-indicator" class="system-indicator"></span>
+      <div class="system-copy">
+        <span class="system-label">Motor do bot</span>
+        <strong id="process" class="system-value">Verificando</strong>
+      </div>
+    </div>
+    <span class="system-divider" aria-hidden="true"></span>
+    <div class="system-item">
+      <span id="monitor-indicator" class="system-indicator" aria-hidden="true"></span>
+      <div class="system-copy">
+        <span class="system-label">Monitor disponível há</span>
+        <strong id="uptime" class="system-value">--</strong>
+      </div>
+    </div>
+    <span class="system-label">Atualização automática · 5 s</span>
+  </section>
+  <footer class="page-footer">
+    <span>DiscordMission · Monitor público</span>
+    <span>Sem credenciais, logs ou detalhes de conexão.</span>
+  </footer>
 </main>
 <script>
 function sync() {
@@ -683,22 +799,34 @@ function sync() {
     .then(function(data) {
       var online = data.online === true;
       var running = data.bot_process_running === true;
+      var pill = document.getElementById("status-pill");
+      var hero = document.getElementById("hero");
       var process = document.getElementById("process");
-      process.textContent = running ? "Ativo" : "Parado";
-      process.className = "value " + (running ? "green" : "");
-      document.getElementById("status-pill").className = "status-pill " + (online ? "online" : "");
-      document.getElementById("status").textContent = online ? "AO VIVO" : "FORA DO AR";
-      document.getElementById("live-state").textContent = online ? "Transmissão ativa" : (running ? "Aguardando live" : "Offline");
-      document.getElementById("counted").textContent = online ? (data.counted || "--") : "--";
+      var processIndicator = document.getElementById("process-indicator");
+      document.getElementById("monitor-indicator").className = "system-indicator online";
+      pill.className = "status-pill " + (online ? "online" : (running ? "preparing" : ""));
+      document.getElementById("status").textContent = online ? "AO VIVO" : (running ? "PREPARANDO" : "OFFLINE");
+      hero.className = "hero" + (online ? " is-live" : "");
+      document.getElementById("live-state").textContent = online ? "A missão está no ar" : (running ? "Preparando a transmissão" : "Transmissão offline");
+      document.getElementById("live-description").textContent = online
+        ? "A transmissão está acontecendo agora. Os indicadores abaixo acompanham esta sessão em tempo real."
+        : (running ? "O motor está ativo e iniciará uma nova sessão assim que estiver pronto." : "O monitor mostrará o estado da transmissão assim que o processo estiver ativo.");
+      document.getElementById("counted").textContent = online ? (data.counted || "00h 00m 00s") : "00h 00m 00s";
+      document.getElementById("count-note").textContent = online ? "Tempo contado nesta transmissão" : "Aguardando o início de uma sessão";
       document.getElementById("viewers").textContent = online ? (data.viewers || "0") : "0";
+      document.getElementById("viewers-note").textContent = online ? "Pessoas acompanhando agora" : "Nenhuma sessão ao vivo";
+      process.textContent = running ? "Operacional" : "Parado";
+      processIndicator.className = "system-indicator" + (running ? " online" : "");
       document.getElementById("uptime").textContent = data.uptime || "--";
     })
-    .catch(function(error) {
-      document.getElementById("process").textContent = "Indisponível";
-      document.getElementById("process").className = "value";
+    .catch(function() {
       document.getElementById("status-pill").className = "status-pill";
-      document.getElementById("status").textContent = "SEM CONEXÃO";
-      document.getElementById("live-state").textContent = error.message;
+      document.getElementById("status").textContent = "INDISPONÍVEL";
+      document.getElementById("live-state").textContent = "Monitor temporariamente indisponível";
+      document.getElementById("live-description").textContent = "Não foi possível atualizar os dados. Tente novamente em instantes.";
+      document.getElementById("process").textContent = "Sem conexão";
+      document.getElementById("process-indicator").className = "system-indicator";
+      document.getElementById("monitor-indicator").className = "system-indicator";
     });
 }
 sync();

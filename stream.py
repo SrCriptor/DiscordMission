@@ -1952,7 +1952,7 @@ class GatewayStreamEngine:
         )
         event_thread.start()
 
-        self.ready_received.wait(timeout=5.0)
+        self.ready_received.wait(timeout=20.0)
 
         if not self.running:
             C.rule()
@@ -1966,6 +1966,9 @@ class GatewayStreamEngine:
             ch_name, api_gid = self._lookup_channel_name(target_channel_id)
             if not target_guild_id and api_gid:
                 target_guild_id = api_gid
+            self.state.last_guild_id = target_guild_id
+            self.state.last_channel_id = target_channel_id
+            self.state.save()
             self.channel_name = ch_name
             C.ok("voice", f"voice channel connection detected: {C.WHITE}#{ch_name}{C.RESET} ({target_channel_id})")
             C.info(f"{C.GREY}starting streaming there and next procedures...{C.RESET}")

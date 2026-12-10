@@ -161,18 +161,18 @@ def send_live_webhook_after_start():
     send_wh(
         "live_ok",
         "🟢 Transmissão & Farm Ativos",
-        "Conexão estabelecida com sucesso.\nO **Go Live** (`H.264/Opus`) e a telemetria (`/science`) já estão operando em paralelo.\n" + "⎯" * 40,
+        "> Conexão estabelecida com sucesso.\n> O **Go Live** (`H.264/Opus`) e a telemetria (`/science`) já estão operando em paralelo.",
         0x22C55E,
         [
-            {"name": "🎯 Jogo Ativo", "value": f"`{game_name}`", "inline": True},
-            {"name": "\u200b", "value": "\u200b", "inline": True},
-            {"name": "⚡ Farm Duplo", "value": "`Live + Jogo`", "inline": True},
-            {"name": "📡 Transmissão", "value": "`Ativa (Go Live)`", "inline": True},
-            {"name": "\u200b", "value": "\u200b", "inline": True},
-            {"name": "👥 Espectadores", "value": f"`{viewers} assistindo`", "inline": True},
-            {"name": "\u200b", "value": "\u200b", "inline": True},
+            {"name": "🎯 Jogo Ativo", "value": game_name, "inline": True},
+            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
+            {"name": "⚡ Farm Duplo", "value": "Live + Jogo", "inline": True},
+            {"name": "📡 Transmissão", "value": "Ativa (Go Live)", "inline": True},
+            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
+            {"name": "👥 Espectadores", "value": f"{viewers} assistindo", "inline": True},
+            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
             {"name": "🌐 Painel Web", "value": "[Abrir Painel](https://discordmission.onrender.com)", "inline": True},
-            {"name": "\u200b", "value": "\u200b", "inline": True},
+            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
         ],
         cooldown=600,
     )
@@ -696,17 +696,21 @@ PUBLIC_HTML = """<!DOCTYPE html>
   .brand-kicker { color: var(--cyan); font-size: 10px; font-weight: 800; letter-spacing: .15em; }
   h1 { margin: 3px 0 0; font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
   .status-pill {
-    display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto;
-    padding: 9px 13px; border: 1px solid rgba(148,163,184,.18); border-radius: 999px;
-    background: rgba(148,163,184,.08); color: #cbd5e1; font-size: 10px;
-    font-weight: 800; letter-spacing: .08em;
+    display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto;
+    min-height: 34px; padding: 0 11px; border: 1px solid rgba(148,163,184,.18); border-radius: 999px;
+    background: rgba(148,163,184,.08); color: #cbd5e1; font-size: 11px;
+    font-weight: 700; letter-spacing: .02em;
   }
   .status-pill.online {
-    border-color: rgba(34,197,94,.3); background: rgba(34,197,94,.09); color: #4ade80;
+    border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.1); color: #34d399;
+    box-shadow: 0 0 12px rgba(16,185,129,.18); animation: livePillGlow 2s ease-in-out infinite;
   }
   .status-pill.preparing { border-color: rgba(56,189,248,.25); color: #7dd3fc; }
   .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .status-pill.online .status-dot { box-shadow: 0 0 12px rgba(74,222,128,.8); animation: status-pulse 1.8s ease-in-out infinite; }
+  .status-pill.online .status-dot {
+    width: 9px; height: 9px; box-shadow: 0 0 0 0 rgba(16,185,129,.7);
+    animation: liveDotPulse 2s ease-out infinite;
+  }
   .hero {
     position: relative; display: flex; min-height: 245px; align-items: center;
     justify-content: space-between; gap: 24px; overflow: hidden; margin-top: 18px;
@@ -817,24 +821,22 @@ PUBLIC_HTML = """<!DOCTYPE html>
   }
   .system-item { display: flex; align-items: center; gap: 11px; min-width: 0; }
   .system-item.motor { justify-self: start; }
-  .system-item.monitor { justify-self: center; }
+  .system-item.monitor {
+    display: flex; flex-direction: column; align-items: center; justify-self: center;
+    gap: 3px; text-align: center;
+  }
+  .system-label.monitor-label { display: inline-flex; align-items: center; gap: 11px; }
   .system-refresh {
     display: inline-flex; align-items: center; justify-self: end; gap: 10px;
     padding: 8px 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 999px;
     background: rgba(255,255,255,.03); color: #a7b3c5;
     font-size: 10px; font-weight: 700; letter-spacing: .02em; white-space: nowrap;
-    transition: border-color .2s ease, box-shadow .2s ease, color .2s ease;
   }
-  .system-refresh.is-syncing {
-    border-color: rgba(16,185,129,.65); color: #a7f3d0;
-    box-shadow: 0 0 14px rgba(16,185,129,.16), inset 0 0 10px rgba(16,185,129,.07);
-  }
-  .refresh-ring { display: block; width: 16px; height: 16px; flex: 0 0 16px; transform: rotate(-90deg); }
-  .refresh-track, .refresh-progress { fill: none; stroke-width: 1.5; }
-  .refresh-track { stroke: rgba(255,255,255,.14); }
-  .refresh-progress {
-    stroke: url(#refresh-gradient); stroke-dasharray: 41; stroke-dashoffset: 41;
-    stroke-linecap: round; transition: stroke-dashoffset 5s linear;
+  .refresh-ring {
+    display: block; width: 14px; height: 14px; flex: 0 0 14px;
+    border: 1.5px solid rgba(148,163,184,.22); border-top-color: #06b6d4;
+    border-right-color: #10b981; border-radius: 50%;
+    animation: spin 2.5s linear infinite;
   }
   .system-indicator { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--muted); }
   .system-indicator.online { background: var(--green); box-shadow: 0 0 10px rgba(34,197,94,.45); }
@@ -845,7 +847,15 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .system-bar { grid-template-columns: 1fr; align-items: start; gap: 15px; }
     .system-item.motor, .system-item.monitor, .system-refresh { justify-self: start; }
   }
-  @keyframes status-pulse { 50% { opacity: .55; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes liveDotPulse {
+    0% { box-shadow: 0 0 0 0 rgba(16,185,129,.7); }
+    100% { box-shadow: 0 0 0 6px rgba(16,185,129,0); }
+  }
+  @keyframes livePillGlow {
+    0%, 100% { box-shadow: 0 0 8px rgba(16,185,129,.12); }
+    50% { box-shadow: 0 0 12px rgba(16,185,129,.18); }
+  }
   @keyframes sonarPulse {
     0% { opacity: .65; transform: translate(-50%, -50%) scale(1); }
     100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); }
@@ -863,7 +873,6 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .brand-icon { width: 40px; height: 40px; flex-basis: 40px; }
     .brand-kicker { font-size: 9px; }
     h1 { font-size: 15px; }
-    .status-pill { padding: 8px 10px; font-size: 9px; }
     .hero { min-height: 0; padding: 23px 19px; gap: 8px; align-items: flex-start; }
     .hero-copy { max-width: calc(100% - 96px); }
     .hero h2 { max-width: 13ch; font-size: 28px; }
@@ -875,9 +884,6 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .metric-card { padding: 19px 21px; }
     .metric-value { margin-top: 18px; }
     .system-bar { gap: 15px; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .status-pill.online .status-dot { animation: none; }
   }
 </style>
 </head>
@@ -950,76 +956,24 @@ PUBLIC_HTML = """<!DOCTYPE html>
       </div>
     </div>
     <div class="system-item monitor">
-      <span id="monitor-indicator" class="system-indicator" aria-hidden="true"></span>
-      <div class="system-copy">
-        <span class="system-label">Monitor disponível há</span>
-        <strong id="uptime" class="system-value">{{UPTIME}}</strong>
-      </div>
+      <span class="system-label monitor-label">
+        <span id="monitor-indicator" class="system-indicator" aria-hidden="true"></span>
+        Monitor disponível há
+      </span>
+      <strong id="uptime" class="system-value">{{UPTIME}}</strong>
     </div>
     <span id="refresh-capsule" class="system-refresh">
-      <svg class="refresh-ring" viewBox="0 0 16 16" aria-hidden="true">
-        <defs>
-          <linearGradient id="refresh-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#06b6d4"/>
-            <stop offset="100%" stop-color="#10b981"/>
-          </linearGradient>
-        </defs>
-        <circle class="refresh-track" cx="8" cy="8" r="6.5"/>
-        <circle id="refresh-progress" class="refresh-progress" cx="8" cy="8" r="6.5"/>
-      </svg>
-      <span id="refresh-label">Atualização automática · 5s</span>
+      <span class="refresh-ring" aria-hidden="true"></span>
+      <span>Atualização automática</span>
     </span>
   </section>
 </main>
 <script>
-var refreshCountdownTimer = 0;
-var refreshProgressFrame = 0;
-var refreshRequestId = 0;
-function startRefreshCountdown() {
-  var countdown = 5;
-  var label = document.getElementById("refresh-label");
-  var progress = document.getElementById("refresh-progress");
-  if (refreshCountdownTimer) clearInterval(refreshCountdownTimer);
-  document.getElementById("refresh-capsule").classList.remove("is-syncing");
-  progress.style.transition = "none";
-  progress.style.strokeDashoffset = "41";
-  if (refreshProgressFrame) cancelAnimationFrame(refreshProgressFrame);
-  refreshProgressFrame = requestAnimationFrame(function() {
-    progress.style.transition = "stroke-dashoffset 5s linear";
-    progress.style.strokeDashoffset = "0";
-  });
-  label.textContent = "Atualização automática · " + countdown + "s";
-  refreshCountdownTimer = setInterval(function() {
-    countdown -= 1;
-    if (countdown <= 0) {
-      clearInterval(refreshCountdownTimer);
-      refreshCountdownTimer = 0;
-      sync();
-      return;
-    }
-    label.textContent = "Atualização automática · " + countdown + "s";
-  }, 1000);
-}
-function showSyncingIndicator() {
-  var capsule = document.getElementById("refresh-capsule");
-  capsule.classList.add("is-syncing");
-  document.getElementById("refresh-label").textContent = "Sincronizando...";
-  var progress = document.getElementById("refresh-progress");
-  progress.style.transition = "none";
-  progress.style.strokeDashoffset = "0";
-}
-function finishSyncingIndicator(syncStartedAt, requestId) {
-  var delay = Math.max(0, 400 - (Date.now() - syncStartedAt));
-  setTimeout(function() {
-    if (requestId !== refreshRequestId) return;
-    document.getElementById("refresh-capsule").classList.remove("is-syncing");
-    startRefreshCountdown();
-  }, delay);
-}
+var refreshInProgress = false;
 var sonarEnabled = false;
 var signalSessionId = 0;
-var signalRequestSequence = 0;
-var lastSignalResponseSequence = 0;
+var signalProbeInterval = 0;
+var signalProbeInProgress = false;
 var sonarAudioContext = null;
 var sonarOscillator = null;
 var sonarHarmonicOscillator = null;
@@ -1031,8 +985,12 @@ var signalAnimationFrame = 0;
 var signalAnimationLastTime = null;
 var audioPhase = 0;
 var audioBreathPhase = -Math.PI / 2;
-var latestLatencyMs = 0;
-var audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .0001, maxGain: .018, harmonicRatio: .35};
+var currentLatencyMs = 0;
+var targetLatencyMs = 0;
+var hasSignalReading = false;
+var signalQualityState = "stable";
+var currentPulseDuration = 1.6;
+var audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .035, maxGain: .055, harmonicRatio: .35};
 var signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 10, noise: 0, frequency: 432};
 var signalCanvas = document.getElementById("signal-canvas");
 var signalContext = signalCanvas.getContext("2d");
@@ -1109,35 +1067,85 @@ function stopSignalAudio(fadeDuration) {
   }, fadeDuration * 1000);
 }
 function updateSignal(latencyMs, failed) {
-  latestLatencyMs = failed ? Infinity : latencyMs;
-  var pulseDuration = "1.6s";
-  var pulseDelay = ".8s";
-  audioProfile = failed || latencyMs > 350
-    ? {frequency: 456, harmonicFrequency: 228, minGain: .0001, maxGain: .009, harmonicRatio: .35}
-    : {frequency: 432, harmonicFrequency: 216, minGain: .0001, maxGain: .018, harmonicRatio: .35};
-  if (sonarAudioContext && sonarAudioContext.state !== "closed") {
-    var audioTime = sonarAudioContext.currentTime;
-    if (sonarOscillator) sonarOscillator.frequency.setTargetAtTime(audioProfile.frequency, audioTime, .18);
-    if (sonarHarmonicOscillator) sonarHarmonicOscillator.frequency.setTargetAtTime(audioProfile.harmonicFrequency, audioTime, .18);
+  targetLatencyMs = failed ? Math.max(500, currentLatencyMs) : Math.max(0, latencyMs);
+  hasSignalReading = true;
+}
+function blendSignalColor(start, end, amount) {
+  var red = Math.round(parseInt(start.slice(1, 3), 16) + (parseInt(end.slice(1, 3), 16) - parseInt(start.slice(1, 3), 16)) * amount);
+  var green = Math.round(parseInt(start.slice(3, 5), 16) + (parseInt(end.slice(3, 5), 16) - parseInt(start.slice(3, 5), 16)) * amount);
+  var blue = Math.round(parseInt(start.slice(5, 7), 16) + (parseInt(end.slice(5, 7), 16) - parseInt(start.slice(5, 7), 16)) * amount);
+  return "rgb(" + red + "," + green + "," + blue + ")";
+}
+function smoothSignalBlend(start, end, latencyMs) {
+  var amount = Math.max(0, Math.min(1, (latencyMs - start) / (end - start)));
+  return amount * amount * (3 - 2 * amount);
+}
+function updateSignalPresentation() {
+  var latencyMs = currentLatencyMs;
+  var state = latencyMs > 350 ? "weak" : (latencyMs < 150 ? "excellent" : "stable");
+  var transition = latencyMs < 170
+    ? smoothSignalBlend(130, 170, latencyMs)
+    : smoothSignalBlend(330, 370, latencyMs);
+  var color = latencyMs < 130
+    ? blendSignalColor("#10b981", "#10b981", 0)
+    : (latencyMs < 170
+      ? blendSignalColor("#10b981", "#06b6d4", transition)
+      : (latencyMs < 330
+        ? blendSignalColor("#06b6d4", "#06b6d4", 0)
+        : (latencyMs < 370
+          ? blendSignalColor("#06b6d4", "#f59e0b", transition)
+          : blendSignalColor("#f59e0b", "#f59e0b", 0))));
+  var rgb = color.slice(4, -1);
+  var amplitude = latencyMs < 130
+    ? 16
+    : (latencyMs < 170 ? 16 - 6 * smoothSignalBlend(130, 170, latencyMs)
+      : (latencyMs < 330 ? 10
+        : (latencyMs < 370 ? 10 - 6 * smoothSignalBlend(330, 370, latencyMs) : 4)));
+  var noise = latencyMs < 330 ? 0
+    : (latencyMs < 370 ? .8 * smoothSignalBlend(330, 370, latencyMs) : .8);
+  signalQuality = {color: color, glow: "rgba(" + rgb + ",.38)", amplitude: amplitude, noise: noise, frequency: 432};
+  if (state !== signalQualityState) {
+    signalQualityState = state;
+    var weakSignal = state === "weak";
+    audioProfile = weakSignal
+      ? {frequency: 456, harmonicFrequency: 228, minGain: .020, maxGain: .035, harmonicRatio: .35}
+      : {frequency: 432, harmonicFrequency: 216, minGain: .035, maxGain: .055, harmonicRatio: .35};
+    if (sonarAudioContext && sonarAudioContext.state !== "closed") {
+      var audioTime = sonarAudioContext.currentTime;
+      if (sonarOscillator) sonarOscillator.frequency.setTargetAtTime(audioProfile.frequency, audioTime, .3);
+      if (sonarHarmonicOscillator) sonarHarmonicOscillator.frequency.setTargetAtTime(audioProfile.harmonicFrequency, audioTime, .3);
+    }
   }
-  if (failed || latencyMs > 350) {
-    signalQuality = {color: "#f59e0b", glow: "rgba(245,158,11,.38)", amplitude: 4, noise: .8, frequency: 432};
-    pulseDuration = ".9s";
-    pulseDelay = ".45s";
-  } else if (latencyMs < 150) {
-    signalQuality = {color: "#10b981", glow: "rgba(16,185,129,.38)", amplitude: 16, noise: 0, frequency: 432};
-    pulseDuration = "2.2s";
-    pulseDelay = "1.1s";
-  } else {
-    signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 10, noise: 0, frequency: 432};
-  }
-  document.getElementById("pulse-message").textContent = "432 Hz • Sinal Estável • " + latencyMs + "ms";
-  var button = document.getElementById("pulse-button");
-  button.style.setProperty("--signal-color", signalQuality.color);
-  button.style.setProperty("--signal-glow", signalQuality.glow);
-  button.style.setProperty("--signal-pulse-duration", pulseDuration);
-  button.style.setProperty("--signal-pulse-delay", pulseDelay);
-  document.getElementById("pulse-message").style.color = signalQuality.color;
+  var pulseTarget = state === "excellent" ? 2.2 : (state === "weak" ? .9 : 1.6);
+  currentPulseDuration += (pulseTarget - currentPulseDuration) * .25;
+  var pulseMessage = document.getElementById("pulse-message");
+  var statusText = "432 Hz • " + (state === "weak" ? "Sinal Oscilando" : (state === "excellent" ? "Sinal Excelente" : "Sinal Estável")) + " • " + Math.round(latencyMs) + "ms";
+  if (pulseMessage.textContent !== statusText) pulseMessage.textContent = statusText;
+  pulseMessage.style.color = signalQuality.color;
+  var signalButton = document.getElementById("pulse-button");
+  signalButton.style.setProperty("--signal-color", signalQuality.color);
+  signalButton.style.setProperty("--signal-glow", signalQuality.glow);
+  signalButton.style.setProperty("--signal-pulse-duration", currentPulseDuration.toFixed(3) + "s");
+  signalButton.style.setProperty("--signal-pulse-delay", (currentPulseDuration / 2).toFixed(3) + "s");
+}
+function measureSignal() {
+  if (!sonarEnabled || signalProbeInProgress) return;
+  signalProbeInProgress = true;
+  var requestSession = signalSessionId;
+  var startedAt = performance.now();
+  fetch("/api/status", {method: "GET", cache: "no-store"})
+    .then(function(response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      if (sonarEnabled && requestSession === signalSessionId) {
+        updateSignal(Math.max(0, performance.now() - startedAt), false);
+      }
+    })
+    .catch(function() {
+      if (sonarEnabled && requestSession === signalSessionId) updateSignal(0, true);
+    })
+    .finally(function() {
+      signalProbeInProgress = false;
+    });
 }
 function drawSignalWave(width, height, phase, amplitudeScale, opacity, lineWidth, shadowBlur) {
   var scale = width / 56;
@@ -1162,7 +1170,12 @@ function drawSignal(timestamp) {
   var frameTime = typeof timestamp === "number" ? timestamp : performance.now();
   var elapsed = signalAnimationLastTime === null ? 0 : Math.min(.1, Math.max(0, (frameTime - signalAnimationLastTime) / 1000));
   signalAnimationLastTime = frameTime;
-  audioPhase += elapsed * Math.PI * 2 * (latestLatencyMs > 250 ? 1.25 : 1);
+  if (hasSignalReading) {
+    currentLatencyMs += (targetLatencyMs - currentLatencyMs) * .25;
+    updateSignalPresentation();
+  }
+  var phaseSpeed = 1 + Math.max(0, Math.min(.5, (currentLatencyMs - 250) / 500));
+  audioPhase += elapsed * Math.PI * 2 * phaseSpeed;
   audioBreathPhase += elapsed * Math.PI * 2 / 6;
   if (sonarAudioContext && sonarAudioContext.state !== "closed" && sonarGain && sonarHarmonicGain) {
     var breath = (Math.sin(audioBreathPhase) + 1) / 2;
@@ -1185,17 +1198,8 @@ function drawSignal(timestamp) {
   signalAnimationFrame = requestAnimationFrame(drawSignal);
 }
 function sync() {
-  var refreshRequest = ++refreshRequestId;
-  var syncStartedAt = Date.now();
-  if (refreshCountdownTimer) {
-    clearInterval(refreshCountdownTimer);
-    refreshCountdownTimer = 0;
-  }
-  showSyncingIndicator();
-  var startedAt = performance.now();
-  var requestSignalSession = signalSessionId;
-  var requestSequence = ++signalRequestSequence;
-  var requestSonarActive = sonarEnabled;
+  if (refreshInProgress) return;
+  refreshInProgress = true;
   fetch("/api/status", {cache: "no-store"})
     .then(function(response) {
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -1225,11 +1229,6 @@ function sync() {
       process.textContent = running ? "Operacional" : "Parado";
       processIndicator.className = "system-indicator" + (running ? " online" : "");
       document.getElementById("uptime").textContent = data.uptime || "--";
-      if (sonarEnabled && requestSonarActive && requestSignalSession === signalSessionId && requestSequence > lastSignalResponseSequence) {
-        lastSignalResponseSequence = requestSequence;
-        var latency = Math.max(0, Math.round(performance.now() - startedAt));
-        updateSignal(latency, false);
-      }
     })
     .catch(function() {
       document.getElementById("status-pill").className = "status-pill";
@@ -1244,16 +1243,10 @@ function sync() {
       document.getElementById("viewers").textContent = "—";
       document.getElementById("viewers-note").textContent = "Dados temporariamente indisponíveis";
       document.getElementById("uptime").textContent = "—";
-      if (sonarEnabled && requestSonarActive && requestSignalSession === signalSessionId && requestSequence > lastSignalResponseSequence) {
-        lastSignalResponseSequence = requestSequence;
-        var latency = Math.max(0, Math.round(performance.now() - startedAt));
-        updateSignal(latency, true);
-      }
     })
     .finally(function() {
-      if (refreshRequest === refreshRequestId) {
-        finishSyncingIndicator(syncStartedAt, refreshRequest);
-      }
+      refreshInProgress = false;
+      setTimeout(sync, 5000);
     });
 }
 function setSignalMonitorActive(active, fadeDuration) {
@@ -1265,6 +1258,12 @@ function setSignalMonitorActive(active, fadeDuration) {
   button.setAttribute("aria-pressed", String(sonarEnabled));
   button.setAttribute("aria-label", sonarEnabled ? "Desativar monitor de sinal" : "Ativar monitor de sinal");
   if (sonarEnabled) {
+    currentLatencyMs = 0;
+    targetLatencyMs = 0;
+    hasSignalReading = false;
+    signalQualityState = "stable";
+    currentPulseDuration = 1.6;
+    audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .035, maxGain: .055, harmonicRatio: .35};
     signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 4, noise: 0, frequency: 432};
     audioPhase = 0;
     audioBreathPhase = -Math.PI / 2;
@@ -1277,8 +1276,13 @@ function setSignalMonitorActive(active, fadeDuration) {
     document.getElementById("pulse-message").style.color = "#94a3b8";
     drawSignal();
     startSignalAudio();
-    sync();
+    measureSignal();
+    signalProbeInterval = setInterval(measureSignal, 1000);
   } else {
+    if (signalProbeInterval) {
+      clearInterval(signalProbeInterval);
+      signalProbeInterval = 0;
+    }
     if (signalAnimationFrame) cancelAnimationFrame(signalAnimationFrame);
     signalAnimationFrame = 0;
     signalAnimationLastTime = null;
@@ -1385,9 +1389,13 @@ HTML = """<!DOCTYPE html>
     border-radius: 999px; background: rgba(16, 185, 129, 0.1); color: #34d399;
     font-size: 11px; font-weight: 700;
   }
+  .live-pill:not(.wait) {
+    box-shadow: 0 0 12px rgba(16,185,129,.18);
+    animation: livePillGlow 2s ease-in-out infinite;
+  }
   .live-pill.wait {
     background: rgba(245,158,11,0.15); color: var(--amber);
-    border-color: rgba(245,158,11,0.35);
+    border-color: rgba(245,158,11,0.35); box-shadow: none; animation: none;
   }
   .logout-link {
     display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -1403,11 +1411,16 @@ HTML = """<!DOCTYPE html>
   .logout-link svg { width: 14px; height: 14px; flex: 0 0 14px; }
   .pulse {
     width: 9px; height: 9px; border-radius: 50%; background: currentColor;
-    animation: blink 1.5s infinite;
+    box-shadow: 0 0 0 0 rgba(16,185,129,.7);
   }
-  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
-  @media (prefers-reduced-motion: reduce) {
-    .pulse { animation: none; }
+  .live-pill:not(.wait) .pulse { animation: liveDotPulse 2s ease-out infinite; }
+  @keyframes liveDotPulse {
+    0% { box-shadow: 0 0 0 0 rgba(16,185,129,.7); }
+    100% { box-shadow: 0 0 0 6px rgba(16,185,129,0); }
+  }
+  @keyframes livePillGlow {
+    0%, 100% { box-shadow: 0 0 8px rgba(16,185,129,.12); }
+    50% { box-shadow: 0 0 12px rgba(16,185,129,.18); }
   }
   .main-grid {
     display: grid;

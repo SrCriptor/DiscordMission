@@ -1,10 +1,135 @@
 import html, json, os, re, subprocess, threading, time, urllib.request
 import urllib.error
+import http.client
 import hmac
 import secrets
 from http.cookies import CookieError, SimpleCookie
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+GAME_CATALOG_URL = "https://discord.com/api/v9/applications/detectable"
+DEFAULT_GAME_NAME = "Forza Horizon 5"
+DEFAULT_GAME_APP_ID = "905961880789590076"
+DEFAULT_GAME_EXE = "ForzaHorizon5.exe"
+_GAME_CATALOG_CACHE = None
+_GAME_CATALOG_LOCK = threading.Lock()
+
+
+def _load_game_catalog():
+    global _GAME_CATALOG_CACHE
+    with _GAME_CATALOG_LOCK:
+        if _GAME_CATALOG_CACHE is not None:
+            return _GAME_CATALOG_CACHE
+        try:
+            request = urllib.request.Request(
+                GAME_CATALOG_URL,
+                headers={"User-Agent": "DiscordMission/1.0"},
+            )
+            with urllib.request.urlopen(request, timeout=6) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            if not isinstance(data, list):
+                print("[game] Discord catalog returned an unexpected response; using fallback", flush=True)
+                data = []
+            _GAME_CATALOG_CACHE = [item for item in data if isinstance(item, dict)]
+        except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError) as exc:
+            print(f"[game] Discord catalog unavailable; using fallback: {exc}", flush=True)
+            _GAME_CATALOG_CACHE = []
+        return _GAME_CATALOG_CACHE
+
+
+def _normalize_game_name(name):
+    return re.sub(r"[\W_]+", "", name.casefold())
+
+
+def _find_catalog_game(catalog, game_name="", game_id=""):
+    if not game_name:
+        return next((item for item in catalog if str(item.get("id", "")) == game_id), None)
+
+    query = _normalize_game_name(game_name)
+    if not query:
+        return None
+
+    candidates = []
+    for index, item in enumerate(catalog):
+        names = [item.get("name")]
+        aliases = item.get("aliases")
+        if isinstance(aliases, list):
+            names.extend(aliases)
+        normalized = [
+            _normalize_game_name(name)
+            for name in names
+            if isinstance(name, str) and _normalize_game_name(name)
+        ]
+        if query in normalized:
+            return item
+        if len(query) >= 3:
+            partial = [
+                len(candidate)
+                for candidate in normalized
+                if len(candidate) >= 3 and (query in candidate or candidate in query)
+            ]
+            if partial:
+                candidates.append((min(abs(len(query) - size) for size in partial), index, item))
+    if candidates:
+        return min(candidates, key=lambda match: (match[0], match[1]))[2]
+    return None
+
+
+def _catalog_game_executable(game):
+    executables = game.get("executables")
+    if not isinstance(executables, list):
+        return ""
+    for executable in executables:
+        if (
+            isinstance(executable, dict)
+            and executable.get("os") == "win32"
+            and isinstance(executable.get("name"), str)
+            and executable["name"].strip()
+        ):
+            return executable["name"]
+    for executable in executables:
+        if isinstance(executable, dict) and isinstance(executable.get("name"), str) and executable["name"].strip():
+            return executable["name"]
+    return ""
+
+
+def _clean_game_executable(game_name):
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", game_name)
+    cleaned = re.sub(r"\s+", "", cleaned).strip(".")
+    if not cleaned:
+        return DEFAULT_GAME_EXE
+    return cleaned if cleaned.casefold().endswith(".exe") else f"{cleaned}.exe"
+
+
+def _resolve_game_config():
+    requested_name = (os.environ.get("GAME_NAME") or "").strip()
+    requested_id = (os.environ.get("GAME_APP_ID") or "").strip()
+    if not requested_name and not requested_id:
+        return DEFAULT_GAME_NAME, DEFAULT_GAME_APP_ID, DEFAULT_GAME_EXE
+    game = _find_catalog_game(_load_game_catalog(), game_name=requested_name, game_id=requested_id)
+    if game:
+        name = str(game.get("name") or requested_name or DEFAULT_GAME_NAME).strip()
+        app_id = str(game.get("id") or DEFAULT_GAME_APP_ID)
+        executable = _catalog_game_executable(game) or _clean_game_executable(name)
+        return name, app_id, executable
+
+    if requested_name:
+        name = requested_name
+        executable = DEFAULT_GAME_EXE if _normalize_game_name(name) == _normalize_game_name(DEFAULT_GAME_NAME) else _clean_game_executable(name)
+        print(f"[game] {name!r} was not found in the Discord catalog; using safe fallback values", flush=True)
+        return name, DEFAULT_GAME_APP_ID, executable
+
+    if requested_id:
+        print(f"[game] app id {requested_id!r} was not found in the Discord catalog; using Forza Horizon 5 fallback", flush=True)
+    return DEFAULT_GAME_NAME, DEFAULT_GAME_APP_ID, DEFAULT_GAME_EXE
+
+
+GAME_NAME, GAME_APP_ID, GAME_EXE = _resolve_game_config()
+os.environ.update({
+    "GAME_NAME": GAME_NAME,
+    "GAME_APP_ID": GAME_APP_ID,
+    "GAME_EXE": GAME_EXE,
+})
 
 PORT = int(os.environ.get("PORT", 10000))
 SESSION_JSON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "session.json")
@@ -29,7 +154,7 @@ STATE = {
     "viewers": "0",
     "media": "Preparando...",
     "game_status": "Iniciando...",
-    "game_name": os.environ.get("GAME_NAME") or "Forza Horizon 5",
+    "game_name": GAME_NAME,
     "reconnects": 0
 }
 
@@ -157,7 +282,7 @@ def send_live_webhook_after_start():
     if not STATE["online"]:
         return
     viewers = max(0, int(STATE.get("viewers") or 0))
-    game_name = (os.environ.get("GAME_NAME") or "").strip() or "Forza Horizon 5"
+    game_name = GAME_NAME
     send_wh(
         "live_ok",
         "🟢 Transmissão & Farm Ativos",

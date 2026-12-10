@@ -87,9 +87,9 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
     WH_COOLDOWNS[key] = now
     embed = {
         "author": {
-            "name": "DISCORDMISSION · MONITOR",
+            "name": "MISSION MONITOR • STATUS 24/7",
             "url": "https://discordmission.onrender.com",
-            "icon_url": "https://discordmission.onrender.com/webhook-avatar.png",
+            "icon_url": "https://discordmission.onrender.com/logo.png",
         },
         "title": str(title or "Atualização do monitoramento")[:256],
         "description": str(desc or "Sem detalhes adicionais.")[:4096],
@@ -98,7 +98,7 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
             "url": "https://discordmission.onrender.com/logo.png",
         },
         "footer": {
-            "text": "Monitoramento automático • DiscordMission",
+            "text": "DiscordMission • Render Cloud Engine",
         },
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
@@ -431,14 +431,15 @@ def process_line(line):
             add_event("live", "Transmissão ao vivo iniciada!")
             send_wh(
                 "live_ok",
-                "🟢 Transmissão iniciada",
-                "A conexão foi estabelecida e o início da transmissão foi detectado. O painel continuará acompanhando a sessão.",
+                "🟢 Transmissão & Farm Ativos!",
+                "Conexão estabelecida com sucesso. O **Go Live** e a **telemetria de horas** já estão rodando em paralelo.\n\n```yaml\nModo: Go Live (H.264/Opus) + Telemetria /science\n```",
                 0x22C55E,
                 [
-                    {"name": "🎮 Jogo", "value": os.environ.get("GAME_NAME") or "Forza Horizon 5", "inline": True},
-                    {"name": "📡 Transmissão", "value": "Go Live detectado", "inline": True},
-                    {"name": "👥 Espectadores", "value": f"{STATE['viewers']} assistindo", "inline": True},
-                    {"name": "🖥️ Painel", "value": "[Abrir monitor](https://discordmission.onrender.com)", "inline": False},
+                    {"name": "🎮 Jogo Ativo", "value": f"`{os.environ.get('GAME_NAME') or 'Forza Horizon 5'}`", "inline": True},
+                    {"name": "⚡ Farm Duplo", "value": "`Live + Tempo de Jogo`", "inline": True},
+                    {"name": "📡 Transmissão", "value": "Go Live detectado", "inline": False},
+                    {"name": "👥 Espectadores", "value": f"{STATE['viewers']} assistindo", "inline": False},
+                    {"name": "🌐 Painel Web", "value": "[Abrir Monitor da Live](https://discordmission.onrender.com)", "inline": False},
                 ],
                 cooldown=600,
             )

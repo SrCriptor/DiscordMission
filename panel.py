@@ -161,18 +161,14 @@ def send_live_webhook_after_start():
     send_wh(
         "live_ok",
         "🟢 Transmissão & Farm Ativos",
-        "> Conexão estabelecida com sucesso.\n> O **Go Live** (`H.264/Opus`) e a telemetria (`/science`) já estão operando em paralelo.",
+        "Conexão estabelecida com sucesso.\nO **Go Live** (`H.264/Opus`) e a telemetria (`/science`) já estão operando em paralelo.",
         0x22C55E,
         [
-            {"name": "🎯 Jogo Ativo", "value": game_name, "inline": True},
-            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
-            {"name": "⚡ Farm Duplo", "value": "Live + Jogo", "inline": True},
-            {"name": "📡 Transmissão", "value": "Ativa (Go Live)", "inline": True},
-            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
-            {"name": "👥 Espectadores", "value": f"{viewers} assistindo", "inline": True},
-            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
+            {"name": "🎯 Jogo Ativo", "value": f"`{game_name}`", "inline": True},
+            {"name": "⚡ Farm Duplo", "value": "`Live + Jogo`", "inline": True},
+            {"name": "📡 Transmissão", "value": "`Ativa (Go Live)`", "inline": True},
+            {"name": "👥 Espectadores", "value": f"`{viewers} assistindo`", "inline": True},
             {"name": "🌐 Painel Web", "value": "[Abrir Painel](https://discordmission.onrender.com)", "inline": True},
-            {"name": "\u200b", "value": "\u2003\u2003\u2003\u2003\u2003\u2003", "inline": True},
         ],
         cooldown=600,
     )
@@ -1108,8 +1104,8 @@ function updateSignalPresentation() {
     signalQualityState = state;
     var weakSignal = state === "weak";
     audioProfile = weakSignal
-      ? {frequency: 456, harmonicFrequency: 228, minGain: .020, maxGain: .035, harmonicRatio: .35}
-      : {frequency: 432, harmonicFrequency: 216, minGain: .035, maxGain: .055, harmonicRatio: .35};
+      ? {frequency: 456, harmonicFrequency: 228, minGain: .012, maxGain: .022, harmonicRatio: .35}
+      : {frequency: 432, harmonicFrequency: 216, minGain: .022, maxGain: .036, harmonicRatio: .35};
     if (sonarAudioContext && sonarAudioContext.state !== "closed") {
       var audioTime = sonarAudioContext.currentTime;
       if (sonarOscillator) sonarOscillator.frequency.setTargetAtTime(audioProfile.frequency, audioTime, .3);
@@ -1263,7 +1259,7 @@ function setSignalMonitorActive(active, fadeDuration) {
     hasSignalReading = false;
     signalQualityState = "stable";
     currentPulseDuration = 1.6;
-    audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .035, maxGain: .055, harmonicRatio: .35};
+    audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .022, maxGain: .036, harmonicRatio: .35};
     signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 4, noise: 0, frequency: 432};
     audioPhase = 0;
     audioBreathPhase = -Math.PI / 2;
@@ -1823,6 +1819,13 @@ function createEventCard(event, pinned) {
 }
 var liveCardState = {nextUpdateAt: 0, time: "", text: ""};
 var liveCardNode = null;
+function getEventSecondOfDay(event) {
+  var text = decodeAdminLog(event.msg);
+  var timestamp = text.match(/^\\s*(\\d{2}):(\\d{2}):(\\d{2})\\s+/);
+  if (timestamp) return Number(timestamp[1]) * 3600 + Number(timestamp[2]) * 60 + Number(timestamp[3]);
+  var fallback = String(event.ts || "").match(/^(\\d{2}):(\\d{2})$/);
+  return fallback ? Number(fallback[1]) * 3600 + Number(fallback[2]) * 60 : null;
+}
 function sync() {
   fetch("/api/admin/status", {cache: "no-store"})
     .then(function(r) {
@@ -1880,12 +1883,23 @@ function sync() {
       document.getElementById("max-eta").textContent = d.max_eta || "—";
 
       var feed = document.getElementById("feed");
-      var wasAtBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
       var list = (d.events || []).slice();
       var latestLive = null;
       var history = [];
       var seenHistory = Object.create(null);
+      var previousSeconds = null;
+      var previousChronology = null;
+      var dayOffset = 0;
       for (var i = 0; i < list.length; i++) {
+        var eventSeconds = getEventSecondOfDay(list[i]);
+        if (eventSeconds !== null) {
+          if (previousSeconds !== null && eventSeconds < previousSeconds - 43200) dayOffset += 86400;
+          previousSeconds = eventSeconds;
+        }
+        var chronology = eventSeconds === null
+          ? (previousChronology === null ? i : previousChronology)
+          : eventSeconds + dayOffset;
+        previousChronology = chronology;
         if (list[i].source === "stream_status") {
           latestLive = list[i];
           continue;
@@ -1895,10 +1909,17 @@ function sync() {
         var eventKey = importantEvent.key + "|" + importantEvent.text;
         if (seenHistory[eventKey]) continue;
         seenHistory[eventKey] = true;
-        history.push(importantEvent);
+        history.push({event: importantEvent, chronology: chronology, order: i});
       }
 
+      history.sort(function(a, b) {
+        return a.chronology - b.chronology || a.order - b.order;
+      });
       var cards = document.createDocumentFragment();
+      var recentHistory = history.slice(-40);
+      for (var j = 0; j < recentHistory.length; j++) {
+        cards.appendChild(createEventCard(recentHistory[j].event, false));
+      }
       if (d.online && latestLive) {
         var now = Date.now();
         if (!liveCardNode || !liveCardState.text || now >= liveCardState.nextUpdateAt) {
@@ -1913,16 +1934,12 @@ function sync() {
         liveCardNode = null;
         liveCardState = {nextUpdateAt: 0, time: "", text: ""};
       }
-      var recentHistory = history.slice(-40);
-      for (var j = 0; j < recentHistory.length; j++) {
-        cards.appendChild(createEventCard(recentHistory[j], false));
-      }
       if (cards.childNodes.length) {
         feed.replaceChildren(cards);
       } else {
         feed.textContent = "Nenhuma atividade importante registrada recentemente.";
       }
-      if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
+      feed.scrollTop = feed.scrollHeight;
     })
     .catch(function() {
       document.getElementById("status").textContent = "Falha ao atualizar";
@@ -1931,7 +1948,9 @@ function sync() {
         kind: "err",
         text: formatLocalLogTime("") + " Não foi possível atualizar os registros do painel."
       }, false);
-      document.getElementById("feed").replaceChildren(errorCard);
+      var feed = document.getElementById("feed");
+      feed.replaceChildren(errorCard);
+      feed.scrollTop = feed.scrollHeight;
     });
 }
 function buildLogText() {

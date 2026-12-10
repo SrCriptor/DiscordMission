@@ -289,7 +289,7 @@ def process_line(line):
             0xFEE75C,
             cooldown=3600,
         )
-    elif ("error" in low or "failed" in low or "403" in low or "closed" in low or "disconnect" in low) and "ffmpeg" not in low:
+    elif ("fatal gateway" in low or "token rejected" in low or "authentication failed" in low or "4004" in low or "stream stopped repeatedly" in low):
         if "4004" in low and "viewer" not in low and "alt" not in low:
             send_wh(
                 "main_4004",
@@ -306,12 +306,13 @@ def process_line(line):
                 0xE67E22,
                 cooldown=3600,
             )
-        STATE["reconnects"] += 1
-        STATE["status"] = "RECONECTANDO..."
-        STATE["online"] = False
-        STATE["viewers"] = "0"
-        add_event("err", "Queda detectada — forçando reconexão agora...")
-        kill_bot()
+        if STATE["status"] != "RECONECTANDO...":
+            STATE["reconnects"] += 1
+            STATE["status"] = "RECONECTANDO..."
+            STATE["online"] = False
+            STATE["viewers"] = "0"
+            add_event("err", "Queda detectada — forçando reconexão agora...")
+            kill_bot()
 
 def run_bot():
     global CURRENT_PROC, LAST_MIN_LOG, LAST_ACTIVITY

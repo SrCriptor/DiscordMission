@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import asdict, dataclass
@@ -873,16 +874,12 @@ class VoiceConnection:
         stream_key: str = "",
         channel_id: str = "",
     ) -> None:
-        cleaned = endpoint.replace("wss://", "").replace("https://", "").rstrip("/")
-        if ":" in cleaned:
-            self.host, port_str = cleaned.split(":", 1)
-            try:
-                self.port = int(port_str)
-            except ValueError:
-                self.port = 443
-        else:
-            self.host = cleaned
-            self.port = 443
+        if "://" not in endpoint:
+            endpoint = f"wss://{endpoint}"
+        parsed_endpoint = urllib.parse.urlsplit(endpoint)
+        self.host = parsed_endpoint.hostname or ""
+        self.port = parsed_endpoint.port or 443
+        self.base_path = parsed_endpoint.path or ""
         self.endpoint = f"{self.host}:{self.port}"
         self.server_id = server_id
         self.user_id = user_id
@@ -957,7 +954,8 @@ class VoiceConnection:
     def connect(self) -> bool:
         C = self.console
         try:
-            self.ws = MiniWebSocket(self.host, port=self.port, path="/?v=7")
+            path = self.base_path if self.base_path not in ("", "/") else ""
+            self.ws = MiniWebSocket(self.host, port=self.port, path=f"{path or '/'}?v=7")
             self.ws.connect()
         except Exception as exc:
             C.err(self.label, f"ws connect failed: {exc}")

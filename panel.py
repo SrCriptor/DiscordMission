@@ -558,7 +558,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
     color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif;
     background: #0b0e14; color: #f8fafc;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   body {
     min-height: 100vh; margin: 0; padding: 24px; display: grid; place-items: center;
   }
@@ -697,7 +697,10 @@ HTML = """<!DOCTYPE html>
     --accent: #5865f2; --cyan: #38bdf8; --green: #22c55e;
     --amber: #f59e0b; --red: #ef4444; --text: #f8fafc; --muted: #94a3b8;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * {
+    box-sizing: border-box; margin: 0; padding: 0;
+    -webkit-user-select: none; user-select: none;
+  }
   body {
     background: var(--bg); color: var(--text);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -813,6 +816,7 @@ HTML = """<!DOCTYPE html>
     font-size: 11.5px; color: var(--muted); margin-top: 7px;
   }
   .feed { display: flex; flex-direction: column; gap: 8px; height: 395px; overflow-y: auto; }
+  .feed, .feed * { -webkit-user-select: text; user-select: text; }
   .ev {
     background: var(--card); border-left: 3px solid var(--accent);
     border-radius: 10px; padding: 10px 12px; display: flex;

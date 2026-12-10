@@ -825,8 +825,24 @@ HTML = """<!DOCTYPE html>
   .ev.err { border-left-color: var(--red); }
   .ev-ts { flex: 0 0 auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
   .foot {
-    display: flex; justify-content: space-between;
-    margin-top: 12px; font-size: 11px; color: var(--muted);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 11px; color: var(--muted);
+  }
+  #clock {
+    display: inline-flex; min-width: 94px; height: 36px; align-items: center;
+    justify-content: center; padding: 0 10px; border: 1px solid rgba(56,189,248,.5);
+    border-radius: 6px; background: linear-gradient(135deg, rgba(56,189,248,.13), rgba(88,101,242,.12));
+    color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px; font-weight: 800; letter-spacing: .08em;
+    font-variant-numeric: tabular-nums;
+    animation: clock-glow 2.6s ease-in-out infinite;
+  }
+  @keyframes clock-glow {
+    0%, 100% { box-shadow: 0 0 6px rgba(56,189,248,.12), inset 0 0 4px rgba(56,189,248,.06); }
+    50% { box-shadow: 0 0 16px rgba(56,189,248,.3), inset 0 0 10px rgba(56,189,248,.12); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #clock { animation: none; }
   }
 </style>
 </head>

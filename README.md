@@ -11,22 +11,24 @@ Painel web e sistema automatizado de **transmissão (*stream*), presença e tele
 ## 📂 Estrutura do Projeto
 
 | Arquivo / Pasta | Descrição |
-| :--- | :--- |
-| 🖥️ [`panel.py`](./panel.py) | Servidor e painel web principal para controle, monitoramento e gerenciamento das missões e transmissões. |
-| 📡 [`stream.py`](./stream.py) | Motor de transmissão contínua de vídeo H.264/Opus (Go Live) com presença de jogo (**Forza Horizon 5** por padrão), telemetria de horas jogadas (`/science`) e suporte a conta visualizadora (*Alt Viewer*). |
-| 🎬 [`assets/`](./assets) | Diretório de mídia contendo o arquivo de vídeo base (`video.mp4`) utilizado nas transmissões. |
-| 🐳 [`Dockerfile`](./Dockerfile) | Configuração de container para deploy contínuo em plataformas como Render, Railway ou VPS. |
-| 📦 [`requirements.txt`](./requirements.txt) | Lista de dependências Python necessárias para rodar o projeto. |
+| :----------------------- | :--- |
+| 🖥️&nbsp;[`panel.py`](./panel.py) | Servidor e painel web principal para controle, monitoramento e gerenciamento das missões e transmissões. |
+| 📡&nbsp;[`stream.py`](./stream.py) | Motor de transmissão contínua de vídeo H.264/Opus (Go Live) com presença de jogo (**Forza Horizon 5** por padrão), telemetria de horas jogadas (`/science`) e suporte a conta visualizadora (*Alt Viewer*). |
+| 🎬&nbsp;[`assets/`](./assets) | Diretório de mídia contendo o arquivo de vídeo base (`video.mp4`) utilizado nas transmissões. |
+| 🐳&nbsp;[`Dockerfile`](./Dockerfile) | Configuração de container para deploy contínuo em plataformas como Render, Railway ou VPS. |
+| 📦&nbsp;[`requirements.txt`](./requirements.txt) | Lista de dependências Python necessárias para rodar o projeto. |
 
 ---
 
+
 ## ⚙️ Variáveis de Ambiente (Opcional)
 
-Você pode personalizar o jogo exibido no perfil e contabilizado na telemetria sem alterar o código configurando estas variáveis:
+Você pode personalizar o jogo da missão sem alterar o código. O sistema consulta o catálogo oficial do Discord e sincroniza automaticamente os dados faltantes ou divergentes:
 
-- `GAME_NAME`: Nome do jogo exibido no status e enviado na telemetria (padrão: `Forza Horizon 5`).
-- `GAME_APP_ID`: Application ID oficial do jogo no Discord (padrão: `905961880789590076`).
-- `GAME_EXE`: Executável alternativo usado quando o catálogo do Discord não fornecer um para o jogo (padrão: `ForzaHorizon5.exe`).
+- `GAME_NAME` *(Prioridade)*: Nome do jogo exibido no perfil, painel e webhook (padrão: `Forza Horizon 5`). Define e corrige automaticamente o ID e o executável correspondentes.
+- `GAME_APP_ID`: Application ID oficial do jogo no Discord. Utilizado como identificador principal caso `GAME_NAME` não seja informado.
+- `GAME_EXE`: Executável alternativo (*fallback*) acionado apenas quando o catálogo do Discord não fornecer um processo padrão para o jogo.
+
 
 No Secret File `session.json` do Render, adicione a seção `admin` ao objeto existente, sem substituir os demais campos. Exemplo da estrutura:
 
@@ -41,6 +43,11 @@ No Secret File `session.json` do Render, adicione a seção `admin` ao objeto ex
 ---
 
 ## 🚀 Como Executar
+
+### Em Nuvem (Render — Recomendado)
+1. Faça um fork ou conecte este repositório no **Render** como um **Web Service**.
+2. Selecione o ambiente **Docker** (ele utilizará automaticamente o `Dockerfile` do projeto).
+3. Configure as variáveis de ambiente necessárias e clique em **Deploy**.
 
 ### Localmente (Python)
 1. Instale as dependências:
@@ -61,7 +68,7 @@ No Secret File `session.json` do Render, adicione a seção `admin` ao objeto ex
    ```bash
    docker run -p 8080:8080 discord-mission
    ```
-
+   
 ---
 
 ## ⚖️ Disclaimer / Aviso Legal

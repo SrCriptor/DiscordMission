@@ -46,6 +46,19 @@ TIERS = [
     (10, "Nível 10 · Fenômeno", 5000),
 ]
 
+TIER_BADGES = {
+    1: ("c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38", "#C8EDFF"),
+    2: ("2e25ba794f6f371ea0f52eb2d3c8fb2b04094a56f388515e13a9bd6d7949a018", "#B3EC88"),
+    3: ("4e847b4dca20fbf1c56d3a47cac3c9204f02113c9d5a270ebebdf12909c75848", "#95FF93"),
+    4: ("27d0e6939f13dcf113243fc9eac642b15e9764ad891e06c5ed78d45a17678582", "#49FFEC"),
+    5: ("af681483be2035f14b0f2bfe2e25a8944c97149172938888ca1008edbe037aad", "#4EE7FF"),
+    6: ("e69a0c86a476c9782ea1d3e7b5ba308eec3d9d6a3eae6ab8af3180f67d16b468", "#7FDBFF"),
+    7: ("06b6206db966635cf626651bdb94eacce5a23ab05dc7f600f7d31aa482b2058c", "#D3B7FF"),
+    8: ("1a3b9120ecd64c342083c37980b225d29ebf4544da6ab546c9268f87904c9dfe", "#FF73EA"),
+    9: ("85f714b90ed3ceb1e00e1f2069bf3ebd564962fa940c92540061537a045e54ab", "#FF5275"),
+    10: ("61331d04b7a9542b38bfa59583360c0b9b93c6496a04f99c0ab37fa1d83ec58a", "#F5CC30"),
+}
+
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
 TERMINAL_ESCAPE_RE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[@-_])')
 LABEL_RE = re.compile(r'\d{2}:\d{2}:\d{2}\s+\S+\s+([a-z_]+)\s+·')
@@ -378,16 +391,8 @@ def fetch_discord_base_hours():
                             prof = json.loads(resp.read().decode())
 
                         icon_tiers = {
-                            "c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38": 1.0,
-                            "2e25ba794f6f371ea0f52eb2d3c8fb2b04094a56f388515e13a9bd6d7949a018": 5.0,
-                            "4e847b4dca20fbf1c56d3a47cac3c9204f02113c9d5a270ebebdf12909c75848": 20.0,
-                            "27d0e6939f13dcf113243fc9eac642b15e9764ad891e06c5ed78d45a17678582": 75.0,
-                            "af681483be2035f14b0f2bfe2e25a8944c97149172938888ca1008edbe037aad": 150.0,
-                            "e69a0c86a476c9782ea1d3e7b5ba308eec3d9d6a3eae6ab8af3180f67d16b468": 300.0,
-                            "06b6206db966635cf626651bdb94eacce5a23ab05dc7f600f7d31aa482b2058c": 500.0,
-                            "1a3b9120ecd64c342083c37980b225d29ebf4544da6ab546c9268f87904c9dfe": 1000.0,
-                            "85f714b90ed3ceb1e00e1f2069bf3ebd564962fa940c92540061537a045e54ab": 2000.0,
-                            "61331d04b7a9542b38bfa59583360c0b9b93c6496a04f99c0ab37fa1d83ec58a": 5000.0,
+                            TIER_BADGES[num][0]: float(target)
+                            for num, _, target in TIERS
                         }
 
                         for badge in prof.get("badges", []):
@@ -420,6 +425,19 @@ def fmt_eta(hours_left):
         hour_label = "hora" if rem_h == 1 else "horas"
         return f"{hours_text} h restantes · aprox. {days} {day_label} e {rem_h} {hour_label}"
     return f"{hours_text} h restantes"
+
+def get_tier_level(total_hours):
+    return max((num for num, _, target in TIERS if total_hours >= target), default=0)
+
+def get_tier_badge(level):
+    badge = TIER_BADGES.get(level)
+    if not badge:
+        return {"icon_url": "", "color": ""}
+    icon_hash, color = badge
+    return {
+        "icon_url": f"https://cdn.discordapp.com/assets/content/{icon_hash}.svg",
+        "color": color,
+    }
 
 def get_tier_info(total_hours):
     curr_name = "Sem Nível (0h)"
@@ -937,6 +955,7 @@ HTML = """<!DOCTYPE html>
   .brand-icon img { width: 100%; height: 100%; object-fit: cover; }
   .brand h1 { font-size: 17px; font-weight: 800; }
   .brand span { font-size: 12px; color: var(--muted); }
+  .topbar-actions { display: flex; align-items: center; gap: 9px; margin-left: auto; }
   .live-pill {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
@@ -947,6 +966,18 @@ HTML = """<!DOCTYPE html>
     background: rgba(245,158,11,0.15); color: var(--amber);
     border-color: rgba(245,158,11,0.35);
   }
+  .logout-link {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 34px; padding: 0 11px; border: 1px solid rgba(148,163,184,.16);
+    border-radius: 999px; background: rgba(148,163,184,.045); color: #94a3b8;
+    font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap;
+    transition: color .16s ease, border-color .16s ease, background .16s ease;
+  }
+  .logout-link:hover {
+    border-color: rgba(248,113,113,.38); background: rgba(239,68,68,.09); color: #f87171;
+  }
+  .logout-link:focus-visible { outline: 2px solid rgba(248,113,113,.7); outline-offset: 3px; }
+  .logout-link svg { width: 14px; height: 14px; flex: 0 0 14px; }
   .pulse {
     width: 9px; height: 9px; border-radius: 50%; background: currentColor;
     animation: blink 1.5s infinite;
@@ -1023,20 +1054,28 @@ HTML = """<!DOCTYPE html>
     display: inline-flex; align-items: center; gap: 6px;
     background: rgba(88,101,242,0.18); color: #a5b4fc;
     border: 1px solid rgba(88,101,242,0.35);
-    padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
-    margin-bottom: 10px;
+    max-width: 100%; padding: 4px 10px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 700;
   }
   .tier-head {
-    display: flex; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
     font-size: 13px; font-weight: 700; margin-bottom: 8px;
   }
+  .tier-label-group { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .tier-emblem { display: block; width: 25px; height: 25px; flex: 0 0 25px; object-fit: contain; }
+  .tier-emblem[hidden] { display: none; }
+  .tier-name { min-width: 0; line-height: 1.35; }
+  .curr-badge .tier-emblem { width: 21px; height: 21px; flex-basis: 21px; }
+  .max-tier-head { margin: 12px 0 8px; }
+  .max-tier-name { letter-spacing: .01em; }
+  #max-pct { flex: 0 0 auto; color: #F5CC30; font-variant-numeric: tabular-nums; }
   .bar-track { background: #090c12; height: 10px; border-radius: 999px; overflow: hidden; }
   .bar-fill {
-    background: linear-gradient(90deg, var(--accent), var(--green));
+    background: linear-gradient(90deg, var(--tier-color, var(--accent)), var(--green));
     height: 100%; width: 0%; transition: width 0.6s ease; border-radius: 999px;
   }
-  .bar-track.mini { height: 6px; margin-top: 12px; }
-  .bar-fill.gold { background: linear-gradient(90deg, var(--cyan), var(--amber)); }
+  .bar-track.mini { height: 6px; margin-top: 0; }
+  .bar-fill.gold { background: linear-gradient(90deg, #F5CC30, #FF9A0D); }
   .tier-sub {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
     gap: 6px 12px; font-size: 12px; line-height: 1.5;
@@ -1063,6 +1102,9 @@ HTML = """<!DOCTYPE html>
   @media (max-width: 480px) {
     .tier-sub { grid-template-columns: 1fr; }
     .tier-sub span:last-child { text-align: left; }
+    .tier-head { gap: 7px; font-size: 12px; }
+    .tier-emblem { width: 22px; height: 22px; flex-basis: 22px; }
+    .curr-badge .tier-emblem { width: 20px; height: 20px; flex-basis: 20px; }
   }
   .feed {
     display: flex; flex-direction: column; gap: 8px; height: 395px; min-width: 0;
@@ -1107,9 +1149,20 @@ HTML = """<!DOCTYPE html>
         <span>Auto-reconexão ativa 24h · Farm Duplo (Live + Jogo)</span>
       </div>
     </div>
-    <div id="pill" class="live-pill wait">
-      <span class="pulse"></span>
-      <span id="status">LIGANDO...</span>
+    <div class="topbar-actions">
+      <div id="pill" class="live-pill wait">
+        <span class="pulse"></span>
+        <span id="status">LIGANDO...</span>
+      </div>
+      <a class="logout-link" href="/admin/logout" title="Encerrar sessão" aria-label="Encerrar sessão administrativa">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 17l5-5-5-5"/>
+          <path d="M15 12H3"/>
+          <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>
+        </svg>
+        <span>Logout</span>
+      </a>
     </div>
   </div>
   <div class="main-grid">
@@ -1143,10 +1196,16 @@ HTML = """<!DOCTYPE html>
       <div class="tier-card">
         <div class="tier-heading">
           <span class="tier-heading-label">Nível atual</span>
-          <div id="curr-tier" class="curr-badge">Sincronizando nível atual</div>
+          <div id="curr-tier" class="curr-badge">
+            <img id="curr-tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
+            <span id="curr-tier-name">Sincronizando nível atual</span>
+          </div>
         </div>
         <div class="tier-head">
-          <span id="tier-name">Próximo nível · —</span>
+          <span class="tier-label-group">
+            <img id="tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
+            <span id="tier-name" class="tier-name">Próximo nível · —</span>
+          </span>
           <span id="tier-pct" style="color:var(--green)">—</span>
         </div>
         <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
@@ -1154,9 +1213,16 @@ HTML = """<!DOCTYPE html>
           <span id="tier-goal">—</span>
           <span id="tier-eta" class="tier-eta">—</span>
         </div>
+        <div class="tier-head max-tier-head">
+          <span class="tier-label-group">
+            <img id="max-tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
+            <span id="max-tier-name" class="tier-name max-tier-name">Fenômeno · meta final</span>
+          </span>
+          <span id="max-pct">—</span>
+        </div>
         <div class="bar-track mini"><div id="max-fill" class="bar-fill gold"></div></div>
         <div class="tier-sub">
-          <span id="max-pct">Meta de 5.000 h · —</span>
+          <span>Meta de 5.000 h</span>
           <span id="max-eta" class="tier-eta">—</span>
         </div>
       </div>
@@ -1188,6 +1254,24 @@ HTML = """<!DOCTYPE html>
 <script>
 function updateClock() {
   document.getElementById("clock").textContent = new Date().toLocaleTimeString("pt-BR");
+}
+function updateTierIcon(id, badge, label) {
+  var image = document.getElementById(id);
+  var iconUrl = badge && typeof badge.icon_url === "string" ? badge.icon_url : "";
+  if (!iconUrl) {
+    image.hidden = true;
+    image.removeAttribute("src");
+    image.alt = "";
+    return;
+  }
+  image.alt = label || "Emblema de nível";
+  if (image.getAttribute("src") !== iconUrl) image.src = iconUrl;
+  image.hidden = false;
+}
+function applyTierColor(element, badge) {
+  var color = badge && /^#[0-9a-f]{6}$/i.test(badge.color || "") ? badge.color : "";
+  element.style.color = color;
+  return color;
 }
 function sync() {
   fetch("/api/admin/status", {cache: "no-store"})
@@ -1226,17 +1310,47 @@ function sync() {
       var mediaLabel = d.media === "Vídeo Ativo" ? "Vídeo ativo" : (d.media === "Modo Silencioso" ? "Áudio de reserva" : "Mídia em preparação");
       document.getElementById("health-sub").textContent = reconnectLabel + " · " + mediaLabel;
 
-      document.getElementById("curr-tier").textContent = d.curr_tier || "Sem nível";
-      document.getElementById("tier-name").textContent = "Próximo nível · " + (d.tier_name || "Nível 1");
+      var currentTierLabel = d.curr_tier || "Sem nível";
+      var currentBadge = d.curr_badge || {};
+      var currentBadgeColor = applyTierColor(document.getElementById("curr-tier"), currentBadge);
+      document.getElementById("curr-tier-name").textContent = currentTierLabel;
+      updateTierIcon("curr-tier-icon", currentBadge, currentTierLabel);
+      var currentBadgeElement = document.getElementById("curr-tier");
+      if (currentBadgeColor) {
+        var currentRed = parseInt(currentBadgeColor.slice(1, 3), 16);
+        var currentGreen = parseInt(currentBadgeColor.slice(3, 5), 16);
+        var currentBlue = parseInt(currentBadgeColor.slice(5, 7), 16);
+        currentBadgeElement.style.borderColor = "rgba(" + currentRed + "," + currentGreen + "," + currentBlue + ",.48)";
+        currentBadgeElement.style.backgroundColor = "rgba(" + currentRed + "," + currentGreen + "," + currentBlue + ",.12)";
+      } else {
+        currentBadgeElement.style.removeProperty("border-color");
+        currentBadgeElement.style.removeProperty("background-color");
+      }
+
+      var nextBadge = d.tier_badge || {};
+      var tierName = document.getElementById("tier-name");
+      tierName.textContent = "Próximo nível · " + (d.tier_name || "Nível 1");
+      var nextBadgeColor = applyTierColor(tierName, nextBadge);
+      updateTierIcon("tier-icon", nextBadge, d.tier_name || "Próximo nível");
       var tierPercent = Number(d.tier_pct || 0);
-      document.getElementById("tier-pct").textContent = tierPercent.toLocaleString("pt-BR", {maximumFractionDigits: 1}) + "%";
+      var tierPct = document.getElementById("tier-pct");
+      tierPct.textContent = tierPercent.toLocaleString("pt-BR", {maximumFractionDigits: 1}) + "%";
+      tierPct.style.color = nextBadgeColor || "";
       document.getElementById("tier-goal").textContent = d.tier_goal || "0 h de 1 h";
       document.getElementById("tier-eta").textContent = d.tier_eta || "—";
-      document.getElementById("bar-fill").style.width = (d.tier_pct || 0) + "%";
+      var tierFill = document.getElementById("bar-fill");
+      tierFill.style.width = (d.tier_pct || 0) + "%";
+      tierFill.style.setProperty("--tier-color", nextBadgeColor || "var(--accent)");
 
       var maxPercent = Number(d.max_pct || 0);
       document.getElementById("max-fill").style.width = maxPercent + "%";
-      document.getElementById("max-pct").textContent = "Meta de 5.000 h · " + maxPercent.toLocaleString("pt-BR", {maximumFractionDigits: 2}) + "%";
+      var maxBadge = d.max_badge || {};
+      var maxTierName = document.getElementById("max-tier-name");
+      var maxBadgeColor = applyTierColor(maxTierName, maxBadge);
+      updateTierIcon("max-tier-icon", maxBadge, "Nível 10 · Fenômeno");
+      var maxPct = document.getElementById("max-pct");
+      maxPct.textContent = maxPercent.toLocaleString("pt-BR", {maximumFractionDigits: 2}) + "%";
+      maxPct.style.color = maxBadgeColor || "";
       document.getElementById("max-eta").textContent = d.max_eta || "—";
 
       var feed = document.getElementById("feed");
@@ -1470,6 +1584,8 @@ togglePassword.addEventListener("click", function() {
 
         total_hrs = STATE["base_hours"] + STATE["session_hours"]
         curr_t, t_name, t_goal, t_pct, t_eta, max_pct, max_eta = get_tier_info(total_hrs)
+        current_level = get_tier_level(total_hrs)
+        next_level = current_level + 1 if current_level < len(TIERS) else None
         return {
             "status": STATE["status"],
             "online": STATE["online"],
@@ -1481,11 +1597,14 @@ togglePassword.addEventListener("click", function() {
             "game_name": STATE["game_name"],
             "reconnects": STATE["reconnects"],
             "curr_tier": curr_t,
+            "curr_badge": get_tier_badge(current_level),
             "tier_name": t_name,
+            "tier_badge": get_tier_badge(next_level),
             "tier_goal": t_goal,
             "tier_pct": t_pct,
             "tier_eta": t_eta,
             "max_pct": max_pct,
+            "max_badge": get_tier_badge(10),
             "max_eta": max_eta,
             "uptime": uptime,
             "events": list(ADMIN_EVENTS),
@@ -1535,12 +1654,7 @@ togglePassword.addEventListener("click", function() {
             if not has_admin_session(self.headers.get("Cookie", "")):
                 self._send_html(200, self._admin_login_page())
                 return
-            page = HTML.replace(
-                '<div class="topbar">',
-                '<div class="topbar"><a href="/admin/logout" style="color:#94a3b8">Sair</a>',
-                1,
-            )
-            self._send_html(200, page)
+            self._send_html(200, HTML)
         elif path == "/admin/logout":
             revoke_admin_session(self.headers.get("Cookie", ""))
             self.send_response(303)

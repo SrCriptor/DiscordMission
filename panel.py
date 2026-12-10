@@ -290,10 +290,14 @@ def send_live_webhook_after_start():
         0x22C55E,
         [
             {"name": "🎯 Jogo Ativo", "value": f"`{game_name}`", "inline": True},
+            {"name": "\u200b", "value": "\u2800" * 12, "inline": True},
             {"name": "⚡ Farm Duplo", "value": "`Live + Jogo`", "inline": True},
             {"name": "📡 Transmissão", "value": "`Ativa (Go Live)`", "inline": True},
+            {"name": "\u200b", "value": "\u2800" * 12, "inline": True},
             {"name": "👥 Espectadores", "value": f"`{viewers} assistindo`", "inline": True},
+            {"name": "\u200b", "value": "\u2800" * 12, "inline": True},
             {"name": "🌐 Painel Web", "value": "[Abrir Painel](https://discordmission.onrender.com)", "inline": True},
+            {"name": "\u200b", "value": "\u2800" * 12, "inline": True},
         ],
         cooldown=600,
     )

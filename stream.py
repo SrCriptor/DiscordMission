@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import asdict, dataclass
@@ -873,16 +874,12 @@ class VoiceConnection:
         stream_key: str = "",
         channel_id: str = "",
     ) -> None:
-        cleaned = endpoint.replace("wss://", "").replace("https://", "").rstrip("/")
-        if ":" in cleaned:
-            self.host, port_str = cleaned.split(":", 1)
-            try:
-                self.port = int(port_str)
-            except ValueError:
-                self.port = 443
-        else:
-            self.host = cleaned
-            self.port = 443
+        if not endpoint.startswith(("ws", "http")):
+            endpoint = f"wss://{endpoint}"
+        parsed_endpoint = urllib.parse.urlsplit(endpoint)
+        self.host = parsed_endpoint.hostname or ""
+        self.port = parsed_endpoint.port or 443
+        self.path = parsed_endpoint.path or "/"
         self.endpoint = f"{self.host}:{self.port}"
         self.server_id = server_id
         self.user_id = user_id
@@ -957,7 +954,9 @@ class VoiceConnection:
     def connect(self) -> bool:
         C = self.console
         try:
-            self.ws = MiniWebSocket(self.host, port=self.port, path="/?v=7")
+            path = self.path if self.path.endswith("/") else f"{self.path}/"
+            version = 8 if self.is_stream else 7
+            self.ws = MiniWebSocket(self.host, port=self.port, path=f"{path}?v={version}")
             self.ws.connect()
         except Exception as exc:
             C.err(self.label, f"ws connect failed: {exc}")
@@ -1667,7 +1666,7 @@ def _get_game_activities() -> list[dict]:
 
 def _resolve_game_exe(game_id: str, default_name: str) -> tuple[str, str]:
     try:
-        req = urllib.request.Request("https://discord.com", headers={"User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request("https://discord.com/api/v9/applications/detectable", headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             for item in json.loads(resp.read().decode("utf-8")):
                 if str(item.get("id", "")) == str(game_id):

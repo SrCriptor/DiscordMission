@@ -734,9 +734,14 @@ HTML = """<!DOCTYPE html>
     animation: blink 1.5s infinite;
   }
   @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
-  .main-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+  .main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 16px;
+  }
   @media (max-width: 840px) { .main-grid { grid-template-columns: 1fr; } }
   .panel {
+    min-width: 0;
     background: var(--panel); border: 1px solid rgba(255,255,255,0.07);
     border-radius: 16px; padding: 18px;
   }
@@ -813,11 +818,12 @@ HTML = """<!DOCTYPE html>
     border-radius: 10px; padding: 10px 12px; display: flex;
     align-items: center; justify-content: space-between; gap: 10px; font-size: 13px;
   }
+  .ev > span:first-child { min-width: 0; overflow-wrap: anywhere; }
   .ev.ok { border-left-color: var(--green); }
   .ev.live { border-left-color: var(--cyan); background: rgba(56,189,248,0.08); }
   .ev.warn { border-left-color: var(--amber); }
   .ev.err { border-left-color: var(--red); }
-  .ev-ts { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .ev-ts { flex: 0 0 auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
   .foot {
     display: flex; justify-content: space-between;
     margin-top: 12px; font-size: 11px; color: var(--muted);

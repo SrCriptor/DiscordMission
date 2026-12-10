@@ -87,34 +87,31 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
     WH_COOLDOWNS[key] = now
     embed = {
         "author": {
-            "name": "MISSION MONITOR • STATUS 24/7",
+            "name": "DISCORDMISSION  /  CENTRAL DE MONITORAMENTO",
             "url": "https://discordmission.onrender.com",
-            "icon_url": "https://discordmission.onrender.com/logo.png",
+            "icon_url": "https://discordmission.onrender.com/webhook-avatar.png",
         },
-        "title": str(title or "Alerta"),
-        "description": str(desc or "-"),
+        "title": str(title or "Atualização do monitoramento")[:256],
+        "description": str(desc or "Sem detalhes adicionais.")[:4096],
         "color": int(color),
-        "thumbnail": {
-            "url": "https://discordmission.onrender.com/logo.png"
-        },
         "footer": {
-            "text": "DiscordMission • Render Cloud Engine",
-            "icon_url": "https://discordmission.onrender.com/logo.png",
+            "text": "Monitoramento automático • DiscordMission",
         },
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     if fields:
         clean_fields = []
-        for fld in fields:
+        for fld in fields[:25]:
             clean_fields.append({
-                "name": str(fld.get("name") or "Info"),
-                "value": str(fld.get("value") or "N/A"),
+                "name": str(fld.get("name") or "Detalhes")[:256],
+                "value": str(fld.get("value") or "Não informado.")[:1024],
                 "inline": bool(fld.get("inline", False)),
             })
         embed["fields"] = clean_fields
     body = json.dumps({
-        "username": "Mission Monitor",
-        "avatar_url": "https://discordmission.onrender.com/logo.png",
+        "username": "DiscordMission • Monitor",
+        "avatar_url": "https://discordmission.onrender.com/webhook-avatar.png",
+        "allowed_mentions": {"parse": []},
         "embeds": [embed],
     }, ensure_ascii=True).encode("utf-8")
     req = urllib.request.Request(
@@ -258,6 +255,18 @@ def add_admin_event(line):
         return
     safe_line = re.sub(r"^[ \t]*[║│][ \t]*|[ \t]*[║│][ \t]*$", "", safe_line).strip()
     if not safe_line:
+        return
+    content = re.sub(r"^\d{2}:\d{2}:\d{2}\s+", "", safe_line).lstrip(" ✓↑●!ℹ·›")
+    if (
+        not content
+        or re.match(
+            r"[1-7]\s*[·.-]\s*(?:Start Live Stream|Inspect Discord Profile|Configure Alt Viewer|Refresh Auth|Reset Main Account|Reset Alt Account|Exit)\b",
+            content,
+            re.IGNORECASE,
+        )
+        or content.casefold().startswith(("streaming badge tiers:", "total stream hours:", "press enter"))
+        or re.match(r"tier\s+\d+\s*[·]", content, re.IGNORECASE)
+    ):
         return
     safe_line = redact_admin_log(safe_line)[:2000]
     timestamp = re.match(r"\d{2}:\d{2}:\d{2}", safe_line)
@@ -418,13 +427,13 @@ def process_line(line):
             add_event("live", "Transmissão ao vivo iniciada!")
             send_wh(
                 "live_ok",
-                "🟢 Transmissão & Farm Ativos!",
-                "Conexão estabelecida com sucesso. O **Go Live** e a **telemetria de horas** já estão rodando em paralelo.\n\n```yaml\nModo: Go Live (H.264/Opus) + Telemetria /science\nEspectador: Alt Viewer Conectado (Opcode 20)\n```",
+                "🟢 Transmissão iniciada",
+                "A conexão foi estabelecida e o início da transmissão foi detectado. O painel continuará acompanhando a sessão.",
                 0x22C55E,
                 [
-                    {"name": "🎮 Jogo Ativo", "value": f"`{os.environ.get('GAME_NAME') or 'Forza Horizon 5'}`", "inline": True},
-                    {"name": "⚡ Farm Duplo", "value": "`Live + Tempo de Jogo`", "inline": True},
-                    {"name": "🌐 Painel Web", "value": "[Abrir Monitor da Live](https://discordmission.onrender.com)", "inline": False},
+                    {"name": "🎮 Jogo", "value": os.environ.get("GAME_NAME") or "Forza Horizon 5", "inline": True},
+                    {"name": "📡 Transmissão", "value": "Go Live detectado", "inline": True},
+                    {"name": "🖥️ Painel", "value": "[Abrir monitor](https://discordmission.onrender.com)", "inline": False},
                 ],
                 cooldown=600,
             )
@@ -462,9 +471,13 @@ def process_line(line):
         add_event("warn", "Cookie cf_clearance expirado na telemetria de jogo")
         send_wh(
             "cookie_exp",
-            "Cookie cf_clearance Expirado!",
-            "A telemetria de horas de jogo (`/science`) foi recusada.\n\n**Live:** Continua contando normalmente.\n**Horas de Jogo:** Pausadas ate atualizar o `cf_clearance` no `session.json`.",
+            "⚠️ Ação necessária · Telemetria de jogo",
+            "O Discord recusou a autenticação da telemetria de jogo. A transmissão ao vivo não é afetada por este aviso.",
             0xFEE75C,
+            [
+                {"name": "Impacto", "value": "O registro de horas de jogo está pausado; a live continua normalmente.", "inline": False},
+                {"name": "Próximo passo", "value": "Atualize `cf_clearance` no `session.json` e reinicie o serviço.", "inline": False},
+            ],
             cooldown=3600,
         )
     elif ("fatal gateway" in low or "token rejected" in low or "authentication failed" in low or "4004" in low or "stream stopped repeatedly" in low):
@@ -472,17 +485,25 @@ def process_line(line):
             if line_label(line) == "viewer":
                 send_wh(
                     "alt_4004",
-                    "Token da Conta Secundaria (Alt) Expirado!",
-                    "O Discord recusou o `viewer_token` da conta secundaria (**Erro 4004**). Atualize o `viewer_token`; as horas de live ficam pausadas ate a reconexao.",
+                    "🔑 Ação necessária · Conta visualizadora",
+                    "O Discord recusou a autenticação da conta visualizadora (código **4004**).",
                     0xE67E22,
+                    [
+                        {"name": "Impacto", "value": "A conta secundária foi desconectada e pode interromper a sessão de live.", "inline": False},
+                        {"name": "Próximo passo", "value": "Atualize `viewer_token` no `session.json` e reinicie o serviço. Não compartilhe o token no Discord.", "inline": False},
+                    ],
                     cooldown=3600,
                 )
             else:
                 send_wh(
                     "main_4004",
-                    "Token da Conta Principal Expirado!",
-                    "O Discord recusou o token principal (**Erro 4004**). Atualize o `token` no `session.json` (Secret File) e reinicie.",
+                    "🚨 Ação necessária · Conta principal",
+                    "O Discord recusou a autenticação da conta principal (código **4004**).",
                     0xED4245,
+                    [
+                        {"name": "Impacto", "value": "A conexão principal foi perdida; a transmissão será interrompida durante a reconexão.", "inline": False},
+                        {"name": "Próximo passo", "value": "Atualize `token` no `session.json` e reinicie o serviço. Não compartilhe o token no Discord.", "inline": False},
+                    ],
                     cooldown=3600,
                 )
         if STATE["status"] != "RECONECTANDO...":
@@ -728,14 +749,14 @@ PUBLIC_HTML = """<!DOCTYPE html>
       </div>
     </div>
     <div id="status-pill" class="status-pill" role="status" aria-live="polite">
-      <span class="status-dot"></span><span id="status">CONECTANDO</span>
+      <span class="status-dot"></span><span id="status">CARREGANDO</span>
     </div>
   </header>
   <section id="hero" class="hero">
     <div class="hero-copy">
       <div class="hero-kicker"><span class="status-dot"></span> ACOMPANHAMENTO EM TEMPO REAL</div>
-      <h2 id="live-state">Preparando o monitor</h2>
-      <p id="live-description">Os indicadores públicos da transmissão serão atualizados automaticamente.</p>
+      <h2 id="live-state">Consultando o monitor</h2>
+      <p id="live-description">Carregando o estado atual da transmissão...</p>
     </div>
     <div class="signal-art" aria-hidden="true"><div class="signal-core">▶</div></div>
   </section>
@@ -749,8 +770,8 @@ PUBLIC_HTML = """<!DOCTYPE html>
           </svg>
         </span>
       </div>
-      <strong id="counted" class="metric-value">00h 00m 00s</strong>
-      <p id="count-note" class="metric-note">Tempo contado nesta transmissão</p>
+      <strong id="counted" class="metric-value">—</strong>
+      <p id="count-note" class="metric-note">Aguardando dados da sessão</p>
     </article>
     <article class="metric-card viewers">
       <div class="metric-head">
@@ -762,8 +783,8 @@ PUBLIC_HTML = """<!DOCTYPE html>
           </svg>
         </span>
       </div>
-      <strong id="viewers" class="metric-value">0</strong>
-      <p id="viewers-note" class="metric-note">Pessoas acompanhando agora</p>
+      <strong id="viewers" class="metric-value">—</strong>
+      <p id="viewers-note" class="metric-note">Aguardando dados da sessão</p>
     </article>
   </section>
   <section class="system-bar" aria-label="Estado do serviço">
@@ -771,7 +792,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
       <span id="process-indicator" class="system-indicator"></span>
       <div class="system-copy">
         <span class="system-label">Motor do bot</span>
-        <strong id="process" class="system-value">Verificando</strong>
+        <strong id="process" class="system-value">Carregando...</strong>
       </div>
     </div>
     <span class="system-divider" aria-hidden="true"></span>
@@ -779,7 +800,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
       <span id="monitor-indicator" class="system-indicator" aria-hidden="true"></span>
       <div class="system-copy">
         <span class="system-label">Monitor disponível há</span>
-        <strong id="uptime" class="system-value">--</strong>
+        <strong id="uptime" class="system-value">—</strong>
       </div>
     </div>
     <span class="system-label">Atualização automática · 5 s</span>
@@ -811,10 +832,10 @@ function sync() {
       document.getElementById("live-description").textContent = online
         ? "A transmissão está acontecendo agora. Os indicadores abaixo acompanham esta sessão em tempo real."
         : (running ? "O motor está ativo e iniciará uma nova sessão assim que estiver pronto." : "O monitor mostrará o estado da transmissão assim que o processo estiver ativo.");
-      document.getElementById("counted").textContent = online ? (data.counted || "00h 00m 00s") : "00h 00m 00s";
-      document.getElementById("count-note").textContent = online ? "Tempo contado nesta transmissão" : "Aguardando o início de uma sessão";
-      document.getElementById("viewers").textContent = online ? (data.viewers || "0") : "0";
-      document.getElementById("viewers-note").textContent = online ? "Pessoas acompanhando agora" : "Nenhuma sessão ao vivo";
+      document.getElementById("counted").textContent = online ? (data.counted || "—") : "—";
+      document.getElementById("count-note").textContent = online ? "Tempo contado nesta transmissão" : "Disponível durante uma transmissão";
+      document.getElementById("viewers").textContent = online ? (data.viewers || "—") : "—";
+      document.getElementById("viewers-note").textContent = online ? "Pessoas acompanhando agora" : "Disponível durante uma transmissão";
       process.textContent = running ? "Operacional" : "Parado";
       processIndicator.className = "system-indicator" + (running ? " online" : "");
       document.getElementById("uptime").textContent = data.uptime || "--";
@@ -827,6 +848,11 @@ function sync() {
       document.getElementById("process").textContent = "Sem conexão";
       document.getElementById("process-indicator").className = "system-indicator";
       document.getElementById("monitor-indicator").className = "system-indicator";
+      document.getElementById("counted").textContent = "—";
+      document.getElementById("count-note").textContent = "Dados temporariamente indisponíveis";
+      document.getElementById("viewers").textContent = "—";
+      document.getElementById("viewers-note").textContent = "Dados temporariamente indisponíveis";
+      document.getElementById("uptime").textContent = "—";
     });
 }
 sync();
@@ -963,8 +989,14 @@ HTML = """<!DOCTYPE html>
   .bar-track.mini { height: 6px; margin-top: 12px; }
   .bar-fill.gold { background: linear-gradient(90deg, var(--cyan), var(--amber)); }
   .tier-sub {
-    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
-    font-size: 11.5px; color: var(--muted); margin-top: 7px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+    gap: 6px 12px; font-size: 11.5px; line-height: 1.5;
+    color: var(--muted); margin-top: 7px;
+  }
+  .tier-sub span:last-child { text-align: right; }
+  @media (max-width: 480px) {
+    .tier-sub { grid-template-columns: 1fr; }
+    .tier-sub span:last-child { text-align: left; }
   }
   .feed {
     display: flex; flex-direction: column; gap: 8px; height: 395px; min-width: 0;
@@ -1031,39 +1063,39 @@ HTML = """<!DOCTYPE html>
       <div class="kpi-grid">
         <div class="kpi">
           <div class="kpi-label">Sessão Atual</div>
-          <div id="counted" class="kpi-val accent">00h 00m 00s</div>
-          <div id="hours-dec" class="kpi-sub">0.00h nesta sessão</div>
+          <div id="counted" class="kpi-val accent">—</div>
+          <div id="hours-dec" class="kpi-sub">Aguardando dados</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Conta Secundária</div>
-          <div id="viewers" class="kpi-val ok">0 assistindo</div>
-          <div id="viewer-sub" class="kpi-sub">Necessário para contar horas</div>
+          <div id="viewers" class="kpi-val ok">—</div>
+          <div id="viewer-sub" class="kpi-sub">Aguardando dados</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Telemetria de Jogo</div>
-          <div id="game-st" class="kpi-val ok">Iniciando...</div>
-          <div id="game-nm" class="kpi-sub">Forza Horizon 5</div>
+          <div id="game-st" class="kpi-val ok">Carregando...</div>
+          <div id="game-nm" class="kpi-sub">Aguardando dados</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Saúde do Servidor</div>
-          <div id="uptime" class="kpi-val">0 min</div>
-          <div id="health-sub" class="kpi-sub">0 reconexões · Vídeo Ativo</div>
+          <div id="uptime" class="kpi-val">—</div>
+          <div id="health-sub" class="kpi-sub">Aguardando dados</div>
         </div>
       </div>
       <div class="tier-card">
-        <div id="curr-tier" class="curr-badge">Progresso Atual: Detectando...</div>
+        <div id="curr-tier" class="curr-badge">Carregando progresso...</div>
         <div class="tier-head">
-          <span id="tier-name">Próxima Meta: Nível 1</span>
-          <span id="tier-pct" style="color:var(--green)">0%</span>
+          <span id="tier-name">Próxima Meta: —</span>
+          <span id="tier-pct" style="color:var(--green)">—</span>
         </div>
         <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
         <div class="tier-sub">
-          <span id="tier-goal">0.00h de 1h</span>
-          <span id="tier-eta" style="color:var(--cyan);">Calculando tempo...</span>
+          <span id="tier-goal">—</span>
+          <span id="tier-eta" style="color:var(--cyan);">Aguardando dados...</span>
         </div>
         <div class="bar-track mini"><div id="max-fill" class="bar-fill gold"></div></div>
         <div class="tier-sub">
-          <span id="max-pct">Meta Final (5.000h): 0%</span>
+          <span id="max-pct">Meta Final (5.000h): —</span>
           <span id="max-eta">O emblema atualiza em 24h a 48h</span>
         </div>
       </div>
@@ -1418,6 +1450,13 @@ togglePassword.addEventListener("click", function() {
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             with open("assets/logo.png", "rb") as img_f:
+                self.wfile.write(img_f.read())
+        elif path == "/webhook-avatar.png" and os.path.exists("assets/webhook-avatar.png"):
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            with open("assets/webhook-avatar.png", "rb") as img_f:
                 self.wfile.write(img_f.read())
         elif path == "/api/admin/status":
             if load_admin_credentials() is None or not has_admin_session(self.headers.get("Cookie", "")):

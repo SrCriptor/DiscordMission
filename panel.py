@@ -552,27 +552,103 @@ PUBLIC_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DiscordMission · Monitor</title>
+<title>DiscordMission · Status da Live</title>
 <style>
-  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b0e14; color: #f8fafc; }
+  :root {
+    color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif;
+    background: #0b0e14; color: #f8fafc;
+  }
   * { box-sizing: border-box; }
-  body { min-height: 100vh; margin: 0; padding: 24px; display: grid; place-items: center; }
-  main { width: min(100%, 560px); padding: 28px; border: 1px solid #293244; border-radius: 18px; background: #131822; }
-  h1 { margin: 0 0 8px; font-size: 1.4rem; }
-  p { color: #94a3b8; line-height: 1.5; }
-  .status { margin: 24px 0 8px; font-size: 1.1rem; font-weight: 700; }
-  .online { color: #22c55e; }
-  .offline { color: #f59e0b; }
-  .uptime { font-variant-numeric: tabular-nums; }
+  body {
+    min-height: 100vh; margin: 0; padding: 24px; display: grid; place-items: center;
+  }
+  main { width: min(100%, 760px); }
+  .topbar, .panel {
+    border: 1px solid rgba(255,255,255,.07); border-radius: 16px;
+    background: #131822;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 16px; padding: 18px 20px; margin-bottom: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .brand-icon {
+    width: 48px; height: 48px; border: 1px solid rgba(56,189,248,.3);
+    border-radius: 13px; background: #1a2130; overflow: hidden;
+  }
+  .brand-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .eyebrow { color: #38bdf8; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+  h1 { margin: 3px 0 0; font-size: 18px; }
+  .subtitle { margin-top: 4px; color: #94a3b8; font-size: 12px; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 13px;
+    border: 1px solid rgba(245,158,11,.35); border-radius: 999px;
+    background: rgba(245,158,11,.12); color: #f59e0b; font-size: 11px; font-weight: 800;
+  }
+  .status-pill.online {
+    border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.12); color: #22c55e;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .panel { padding: 20px; }
+  .panel-title { color: #94a3b8; font-size: 12px; font-weight: 700; margin-bottom: 14px; }
+  .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .metric { padding: 16px; border: 1px solid rgba(255,255,255,.05); border-radius: 13px; background: #1a2130; }
+  .label { color: #94a3b8; font-size: 12px; }
+  .value { display: block; margin-top: 7px; color: #f8fafc; font-size: 18px; font-weight: 800; }
+  .value.accent { color: #38bdf8; font-variant-numeric: tabular-nums; }
+  .value.green { color: #22c55e; }
+  .footer {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    margin-top: 15px; color: #64748b; font-size: 11px;
+  }
+  @media (max-width: 520px) {
+    body { padding: 14px; }
+    .metrics { grid-template-columns: 1fr; }
+    .topbar { align-items: flex-start; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>DiscordMission · Monitor</h1>
-  <p>Status público do processo. Informações de conexão e diagnóstico não são exibidas aqui.</p>
-  <div id="process" class="status offline">Verificando processo...</div>
-  <div id="status">Aguardando status...</div>
-  <p class="uptime">Tempo ativo do painel: <span id="uptime">--</span></p>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon"><img src="/logo.png" alt="Logo DiscordMission"></div>
+      <div>
+        <div class="eyebrow">DISCORDMISSION · STATUS PÚBLICO</div>
+        <h1>Monitor da transmissão</h1>
+        <div class="subtitle">Acompanhe o estado atual da live</div>
+      </div>
+    </div>
+    <div id="status-pill" class="status-pill">
+      <span class="dot"></span><span id="status">Verificando...</span>
+    </div>
+  </header>
+  <section class="panel">
+    <div class="panel-title">Resumo ao vivo</div>
+    <div class="metrics">
+      <div class="metric">
+        <span class="label">Transmissão</span>
+        <strong id="live-state" class="value">Verificando...</strong>
+      </div>
+      <div class="metric">
+        <span class="label">Sessão atual</span>
+        <strong id="counted" class="value accent">--</strong>
+      </div>
+      <div class="metric">
+        <span class="label">Assistindo</span>
+        <strong id="viewers" class="value green">--</strong>
+      </div>
+      <div class="metric">
+        <span class="label">Processo do bot</span>
+        <strong id="process" class="value">Verificando...</strong>
+      </div>
+    </div>
+    <div class="footer">
+      <span>Atualiza automaticamente a cada 5 segundos</span>
+      <span>Monitor ativo há <strong id="uptime">--</strong></span>
+    </div>
+  </section>
+  <p class="footer">Resumo público sem credenciais, logs ou detalhes de conexão.</p>
 </main>
 <script>
 function sync() {
@@ -582,16 +658,24 @@ function sync() {
       return response.json();
     })
     .then(function(data) {
+      var online = data.online === true;
+      var running = data.bot_process_running === true;
       var process = document.getElementById("process");
-      process.textContent = data.bot_process_running ? "Processo do bot ativo" : "Processo do bot parado";
-      process.className = "status " + (data.bot_process_running ? "online" : "offline");
-      document.getElementById("status").textContent = data.status || "Status indisponível";
+      process.textContent = running ? "Ativo" : "Parado";
+      process.className = "value " + (running ? "green" : "");
+      document.getElementById("status-pill").className = "status-pill " + (online ? "online" : "");
+      document.getElementById("status").textContent = online ? "AO VIVO" : "FORA DO AR";
+      document.getElementById("live-state").textContent = online ? "Transmissão ativa" : (running ? "Aguardando live" : "Offline");
+      document.getElementById("counted").textContent = online ? (data.counted || "--") : "--";
+      document.getElementById("viewers").textContent = online ? (data.viewers || "0") : "0";
       document.getElementById("uptime").textContent = data.uptime || "--";
     })
     .catch(function(error) {
-      document.getElementById("process").textContent = "Monitor indisponível";
-      document.getElementById("process").className = "status offline";
-      document.getElementById("status").textContent = error.message;
+      document.getElementById("process").textContent = "Indisponível";
+      document.getElementById("process").className = "value";
+      document.getElementById("status-pill").className = "status-pill";
+      document.getElementById("status").textContent = "SEM CONEXÃO";
+      document.getElementById("live-state").textContent = error.message;
     });
 }
 sync();
@@ -1087,6 +1171,9 @@ togglePassword.addEventListener("click", function() {
         if not is_admin:
             return {
                 "status": STATE["status"],
+                "online": STATE["online"],
+                "counted": STATE["counted"],
+                "viewers": STATE["viewers"],
                 "bot_process_running": bot_process_running,
                 "uptime": uptime,
             }

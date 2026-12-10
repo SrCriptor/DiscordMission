@@ -605,7 +605,6 @@ HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="panel-token" content="">
 <title>Monitor da Live - Discord</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <style>
@@ -827,14 +826,21 @@ HTML = """<!DOCTYPE html>
   </div>
 </div>
 <script>
-var panelToken = document.querySelector('meta[name="panel-token"]').content;
 function updateClock() {
   document.getElementById("clock").textContent = new Date().toLocaleTimeString("pt-BR");
 }
 function sync() {
-  fetch("/api/status", panelToken ? {headers: {"X-Panel-Token": panelToken}} : {})
-    .then(function(r) { return r.json(); })
+  fetch("/api/admin/status", {cache: "no-store"})
+    .then(function(r) {
+      if (r.status === 401) {
+        window.location.replace("/admin");
+        return null;
+      }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
     .then(function(d) {
+      if (!d) return;
       document.getElementById("status").textContent = d.status || "LIGANDO...";
       document.getElementById("pill").className = d.online ? "live-pill" : "live-pill wait";
       document.getElementById("counted").textContent = d.counted || "00h 00m 00s";
@@ -873,7 +879,11 @@ function sync() {
         feed.innerHTML = h;
       }
     })
-    .catch(function(e) {});
+    .catch(function() {
+      document.getElementById("status").textContent = "Falha ao atualizar";
+      document.getElementById("pill").className = "live-pill wait";
+      document.getElementById("feed").textContent = "Não foi possível atualizar os registros.";
+    });
 }
 function buildLogText() {
   var out = ["DiscordMission · log do painel · " + new Date().toLocaleString("pt-BR")];
@@ -1137,6 +1147,20 @@ togglePassword.addEventListener("click", function() {
             self.end_headers()
             with open("assets/logo.png", "rb") as img_f:
                 self.wfile.write(img_f.read())
+        elif path == "/api/admin/status":
+            if load_admin_credentials() is None or not has_admin_session(self.headers.get("Cookie", "")):
+                payload = {"error": "admin session expired"}
+                status = 401
+            else:
+                payload = self._status_payload(True)
+                status = 200
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/status":
             is_admin = load_admin_credentials() is not None and has_admin_session(self.headers.get("Cookie", ""))
             payload = self._status_payload(is_admin)

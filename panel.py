@@ -271,9 +271,26 @@ def add_admin_event(line):
         or re.match(r"tier\s+\d+\s*[·]", content, re.IGNORECASE)
     ):
         return
-    safe_line = redact_admin_log(safe_line)[:2000]
     timestamp = re.match(r"\d{2}:\d{2}:\d{2}", safe_line)
-    if "✗" in safe_line:
+    live_status = re.search(
+        r"🔴\s*LIVE\s*\((\d+)\s+viewers?\)\s*·\s*(\d{2})h(\d{2})m(\d{2})s\s*\((\d+(?:\.\d+)?)h\)\s*counted",
+        safe_line,
+        re.IGNORECASE,
+    )
+    is_stream_status = live_status is not None
+    if live_status:
+        viewers = int(live_status.group(1))
+        viewer_label = "espectador" if viewers == 1 else "espectadores"
+        duration = f"{live_status.group(2)} h {live_status.group(3)} min {live_status.group(4)} s"
+        counted_hours = fmt_pt_number(float(live_status.group(5)), 2)
+        safe_line = (
+            f"Transmissão ativa · {viewers} {viewer_label} · "
+            f"{duration} · {counted_hours} h contabilizadas"
+        )
+    safe_line = redact_admin_log(safe_line)[:2000]
+    if is_stream_status:
+        kind = "live"
+    elif "✗" in safe_line:
         kind = "err"
     elif "!" in safe_line or "⚠" in safe_line:
         kind = "warn"
@@ -283,11 +300,17 @@ def add_admin_event(line):
         kind = "live"
     else:
         kind = "info"
-    ADMIN_EVENTS.append({
+    event = {
         "ts": timestamp.group(0)[:5] if timestamp else time.strftime("%H:%M"),
         "kind": kind,
         "msg": html.escape(safe_line),
-    })
+    }
+    if is_stream_status:
+        event["source"] = "stream_status"
+    if is_stream_status and ADMIN_EVENTS and ADMIN_EVENTS[-1].get("source") == "stream_status":
+        ADMIN_EVENTS[-1] = event
+    else:
+        ADMIN_EVENTS.append(event)
 
 def kill_bot(graceful=True):
     global CURRENT_PROC
@@ -382,14 +405,21 @@ def fetch_discord_base_hours():
             print(f"[PANEL BASE HOURS FAIL] {exc}", flush=True)
         time.sleep(600)
 
+def fmt_pt_number(value, decimals=1):
+    formatted = f"{value:,.{decimals}f}"
+    return formatted.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
 def fmt_eta(hours_left):
     if hours_left <= 0:
         return "Concluído!"
     total_h = int(round(hours_left))
     days, rem_h = divmod(total_h, 24)
+    hours_text = fmt_pt_number(hours_left, 1)
     if days > 0:
-        return f"Faltam {hours_left:.1f}h (~{days}d {rem_h}h)"
-    return f"Faltam {hours_left:.1f}h"
+        day_label = "dia" if days == 1 else "dias"
+        hour_label = "hora" if rem_h == 1 else "horas"
+        return f"{hours_text} h restantes · aprox. {days} {day_label} e {rem_h} {hour_label}"
+    return f"{hours_text} h restantes"
 
 def get_tier_info(total_hours):
     curr_name = "Sem Nível (0h)"
@@ -401,8 +431,10 @@ def get_tier_info(total_hours):
             eta = fmt_eta(target - total_hours)
             max_pct = min(100.0, round((total_hours / 5000.0) * 100, 2))
             max_eta = fmt_eta(5000.0 - total_hours)
-            return curr_name, name, f"{total_hours:.2f}h de {target}h", pct, eta, max_pct, max_eta
-    return "Nível 10 · Fenômeno", "Nível Máximo Atingido", f"{total_hours:.2f}h / 5000h", 100.0, "Concluído!", 100.0, "Concluído!"
+            goal = f"{fmt_pt_number(total_hours, 2)} h de {fmt_pt_number(target, 0)} h"
+            return curr_name, name, goal, pct, eta, max_pct, max_eta
+    goal = f"{fmt_pt_number(total_hours, 2)} h de 5.000 h"
+    return "Nível 10 · Fenômeno", "Nível Máximo Atingido", goal, 100.0, "Concluído!", 100.0, "Concluído!"
 
 def process_line(line):
     global LAST_MIN_LOG, LAST_ACTIVITY
@@ -920,6 +952,9 @@ HTML = """<!DOCTYPE html>
     animation: blink 1.5s infinite;
   }
   @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse { animation: none; }
+  }
   .main-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
@@ -934,6 +969,14 @@ HTML = """<!DOCTYPE html>
   .panel-title {
     font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 14px;
     display: flex; justify-content: space-between; align-items: center;
+  }
+  .panel-tag {
+    display: inline-flex; align-items: center; gap: 7px;
+    color: #4ade80; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  }
+  .panel-tag::before {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: currentColor; box-shadow: 0 0 10px rgba(74,222,128,.35); content: "";
   }
   .panel-tools { display: flex; align-items: center; gap: 8px; }
   .copy-btn {
@@ -996,10 +1039,27 @@ HTML = """<!DOCTYPE html>
   .bar-fill.gold { background: linear-gradient(90deg, var(--cyan), var(--amber)); }
   .tier-sub {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
-    gap: 6px 12px; font-size: 11.5px; line-height: 1.5;
+    gap: 6px 12px; font-size: 12px; line-height: 1.5;
     color: var(--muted); margin-top: 7px;
   }
   .tier-sub span:last-child { text-align: right; }
+  .tier-eta { color: #8bc7e5; font-weight: 600; }
+  .tier-heading {
+    display: grid; gap: 3px; margin-bottom: 10px;
+  }
+  .tier-heading-label {
+    color: #738197; font-size: 9px; font-weight: 800;
+    letter-spacing: .12em; text-transform: uppercase;
+  }
+  .curr-badge { margin: 0; }
+  .live-indicator {
+    display: inline-flex; align-items: center; gap: 7px;
+    color: #4ade80; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  }
+  .live-indicator::before {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: currentColor; box-shadow: 0 0 10px rgba(74,222,128,.35); content: "";
+  }
   @media (max-width: 480px) {
     .tier-sub { grid-template-columns: 1fr; }
     .tier-sub span:last-child { text-align: left; }
@@ -1034,14 +1094,6 @@ HTML = """<!DOCTYPE html>
     color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     font-size: 12px; font-weight: 800; letter-spacing: .08em;
     font-variant-numeric: tabular-nums;
-    animation: clock-glow 2.6s ease-in-out infinite;
-  }
-  @keyframes clock-glow {
-    0%, 100% { box-shadow: 0 0 6px rgba(56,189,248,.12), inset 0 0 4px rgba(56,189,248,.06); }
-    50% { box-shadow: 0 0 16px rgba(56,189,248,.3), inset 0 0 10px rgba(56,189,248,.12); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    #clock { animation: none; }
   }
 </style>
 </head>
@@ -1063,56 +1115,59 @@ HTML = """<!DOCTYPE html>
   <div class="main-grid">
     <div class="panel">
       <div class="panel-title">
-        <span>Resumo da Transmissão</span>
-        <span style="color:#22c55e;">Dados Protegidos</span>
+        <span>Visão geral da transmissão</span>
+        <span class="panel-tag">Dados protegidos</span>
       </div>
       <div class="kpi-grid">
         <div class="kpi">
-          <div class="kpi-label">Sessão Atual</div>
+          <div class="kpi-label">Tempo de sessão</div>
           <div id="counted" class="kpi-val accent">—</div>
-          <div id="hours-dec" class="kpi-sub">Aguardando dados</div>
+          <div id="hours-dec" class="kpi-sub">Horas contabilizadas</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Conta Secundária</div>
+          <div class="kpi-label">Espectadores</div>
           <div id="viewers" class="kpi-val ok">—</div>
-          <div id="viewer-sub" class="kpi-sub">Aguardando dados</div>
+          <div id="viewer-sub" class="kpi-sub">Sincronizando transmissão</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Telemetria de Jogo</div>
-          <div id="game-st" class="kpi-val ok">Carregando...</div>
-          <div id="game-nm" class="kpi-sub">Aguardando dados</div>
+          <div class="kpi-label">Horas de jogo</div>
+          <div id="game-st" class="kpi-val ok">Verificando conexão</div>
+          <div id="game-nm" class="kpi-sub">Jogo monitorado</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Saúde do Servidor</div>
+          <div class="kpi-label">Estabilidade do serviço</div>
           <div id="uptime" class="kpi-val">—</div>
-          <div id="health-sub" class="kpi-sub">Aguardando dados</div>
+          <div id="health-sub" class="kpi-sub">Estado operacional</div>
         </div>
       </div>
       <div class="tier-card">
-        <div id="curr-tier" class="curr-badge">Carregando progresso...</div>
+        <div class="tier-heading">
+          <span class="tier-heading-label">Nível atual</span>
+          <div id="curr-tier" class="curr-badge">Sincronizando nível atual</div>
+        </div>
         <div class="tier-head">
-          <span id="tier-name">Próxima Meta: —</span>
+          <span id="tier-name">Próximo nível · —</span>
           <span id="tier-pct" style="color:var(--green)">—</span>
         </div>
         <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
         <div class="tier-sub">
           <span id="tier-goal">—</span>
-          <span id="tier-eta" style="color:var(--cyan);">Aguardando dados...</span>
+          <span id="tier-eta" class="tier-eta">—</span>
         </div>
         <div class="bar-track mini"><div id="max-fill" class="bar-fill gold"></div></div>
         <div class="tier-sub">
-          <span id="max-pct">Meta Final (5.000h): —</span>
-          <span id="max-eta">O emblema atualiza em 24h a 48h</span>
+          <span id="max-pct">Meta de 5.000 h · —</span>
+          <span id="max-eta" class="tier-eta">—</span>
         </div>
       </div>
     </div>
     <div class="panel">
       <div class="panel-title">
-        <span>O que está acontecendo agora</span>
+        <span>Atividade recente</span>
         <div class="panel-tools">
-          <span style="color:#22c55e;">Ao vivo</span>
-          <button type="button" id="copy-log" class="copy-btn" title="Copiar log"
-                  aria-label="Copiar log do painel">
+          <span class="live-indicator">Monitoramento ativo</span>
+          <button type="button" id="copy-log" class="copy-btn" title="Copiar eventos"
+                  aria-label="Copiar eventos do painel">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="9" y="9" width="11" height="11" rx="2"/>
@@ -1124,8 +1179,8 @@ HTML = """<!DOCTYPE html>
       </div>
       <div class="feed" id="feed"></div>
       <div class="foot">
-        <span>Atualiza sozinho a cada 3 segundos</span>
-        <span id="clock">--:--:--</span>
+        <span>Atualização automática · 3 s</span>
+        <span id="clock" title="Horário local" aria-label="Horário local">--:--:--</span>
       </div>
     </div>
   </div>
@@ -1146,37 +1201,49 @@ function sync() {
     })
     .then(function(d) {
       if (!d) return;
-      document.getElementById("status").textContent = d.status || "LIGANDO...";
+      document.getElementById("status").textContent = d.online ? "AO VIVO" : (d.bot_process_running ? "PREPARANDO" : "OFFLINE");
       document.getElementById("pill").className = d.online ? "live-pill" : "live-pill wait";
       document.getElementById("counted").textContent = d.counted || "00h 00m 00s";
-      document.getElementById("hours-dec").textContent = (d.session_hours || 0).toFixed(2) + "h nesta sess\u00e3o";
-      document.getElementById("viewers").textContent = (d.viewers || "0") + " assistindo";
+      document.getElementById("hours-dec").textContent = Number(d.session_hours || 0).toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " h contabilizadas nesta sessão";
+      var viewerCount = Number(d.viewers || 0);
+      document.getElementById("viewers").textContent = viewerCount.toLocaleString("pt-BR");
+      document.getElementById("viewer-sub").textContent = !d.online
+        ? "Disponível durante uma transmissão"
+        : (viewerCount === 1 ? "1 pessoa acompanhando agora" : (viewerCount > 1 ? "Pessoas acompanhando agora" : "Nenhum espectador no momento"));
 
-      var gStatus = d.game_status || "Iniciando...";
+      var rawGameStatus = d.game_status || "";
+      var gStatus = rawGameStatus.indexOf("Cookie") !== -1
+        ? "Autenticação necessária"
+        : (rawGameStatus.indexOf("Ativa") === 0 ? "Registrando horas" : "Aguardando conexão");
       var gst = document.getElementById("game-st");
       gst.textContent = gStatus;
-      gst.className = gStatus.indexOf("Cookie") !== -1 ? "kpi-val warn" : "kpi-val ok";
+      gst.className = rawGameStatus.indexOf("Cookie") !== -1 ? "kpi-val warn" : "kpi-val ok";
       document.getElementById("game-nm").textContent = d.game_name || "Forza Horizon 5";
 
       document.getElementById("uptime").textContent = d.uptime || "0 min";
-      document.getElementById("health-sub").textContent = (d.reconnects || 0) + " reconex\u00f5es \u00b7 " + (d.media || "Preparando...");
+      var reconnects = Number(d.reconnects || 0);
+      var reconnectLabel = reconnects === 0 ? "Sem reconexões" : reconnects === 1 ? "1 reconexão" : reconnects + " reconexões";
+      var mediaLabel = d.media === "Vídeo Ativo" ? "Vídeo ativo" : (d.media === "Modo Silencioso" ? "Áudio de reserva" : "Mídia em preparação");
+      document.getElementById("health-sub").textContent = reconnectLabel + " · " + mediaLabel;
 
-      document.getElementById("curr-tier").textContent = "Progresso Atual: " + (d.curr_tier || "Detectando...");
-      document.getElementById("tier-name").textContent = "Pr\u00f3xima Meta: " + (d.tier_name || "N\u00edvel 1");
-      document.getElementById("tier-pct").textContent = (d.tier_pct || 0) + "%";
-      document.getElementById("tier-goal").textContent = d.tier_goal || "0.00h de 1h";
-      document.getElementById("tier-eta").textContent = d.tier_eta || "Calculando...";
+      document.getElementById("curr-tier").textContent = d.curr_tier || "Sem nível";
+      document.getElementById("tier-name").textContent = "Próximo nível · " + (d.tier_name || "Nível 1");
+      var tierPercent = Number(d.tier_pct || 0);
+      document.getElementById("tier-pct").textContent = tierPercent.toLocaleString("pt-BR", {maximumFractionDigits: 1}) + "%";
+      document.getElementById("tier-goal").textContent = d.tier_goal || "0 h de 1 h";
+      document.getElementById("tier-eta").textContent = d.tier_eta || "—";
       document.getElementById("bar-fill").style.width = (d.tier_pct || 0) + "%";
 
-      document.getElementById("max-fill").style.width = (d.max_pct || 0) + "%";
-      document.getElementById("max-pct").textContent = "Meta Final (5.000h): " + (d.max_pct || 0) + "%";
-      document.getElementById("max-eta").textContent = d.max_eta || "";
+      var maxPercent = Number(d.max_pct || 0);
+      document.getElementById("max-fill").style.width = maxPercent + "%";
+      document.getElementById("max-pct").textContent = "Meta de 5.000 h · " + maxPercent.toLocaleString("pt-BR", {maximumFractionDigits: 2}) + "%";
+      document.getElementById("max-eta").textContent = d.max_eta || "—";
 
       var feed = document.getElementById("feed");
       var wasAtBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
       var list = (d.events || []).slice();
       if (list.length === 0) {
-        feed.innerHTML = "Aguardando in\u00edcio...";
+        feed.textContent = "Nenhuma atividade recente. Aguardando a transmissão.";
       } else {
         var h = "";
         for (var i = 0; i < list.length; i++) {

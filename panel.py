@@ -726,22 +726,56 @@ PUBLIC_HTML = """<!DOCTYPE html>
   .mission-badge #farm-mode { color: #86efac; }
   .signal-art {
     position: relative; z-index: 1; display: flex; width: 170px; flex: 0 0 170px;
-    flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    flex-direction: column; align-items: center; justify-content: center;
   }
   .signal-core {
-    display: flex; width: 64px; height: 64px; flex: 0 0 64px;
-    align-items: center; justify-content: center; overflow: hidden;
-    padding: 0; border: 1px solid rgba(6,182,212,.44); border-radius: 50%;
-    background: rgba(6,182,212,.045); color: #bae6fd; cursor: pointer;
-    touch-action: manipulation; transition: transform .2s ease, background .2s ease, border-color .2s ease;
+    --signal-color: #06b6d4; --signal-glow: rgba(6,182,212,.28);
+    position: relative; isolation: isolate; display: flex; width: 76px; height: 76px; flex: 0 0 76px;
+    align-items: center; justify-content: center; overflow: visible;
+    padding: 0; border: 1.5px solid rgba(56,189,248,.55); border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, rgba(6,182,212,.22), rgba(10,18,30,.9));
+    box-shadow: 0 0 25px rgba(6,182,212,.25), inset 0 0 15px rgba(6,182,212,.15);
+    color: #bae6fd; cursor: pointer; touch-action: manipulation;
+    transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
   }
-  .signal-core:hover { transform: translateY(-2px); border-color: rgba(6,182,212,.72); background: rgba(6,182,212,.09); }
+  .signal-core::before, .signal-core::after {
+    position: absolute; top: 50%; left: 50%; z-index: 0;
+    width: 100%; height: 100%; border: 1px solid var(--signal-color);
+    border-radius: 50%; box-shadow: 0 0 12px var(--signal-glow);
+    content: ""; opacity: 0; pointer-events: none; transform: translate(-50%, -50%);
+  }
+  .signal-core::before { animation: acoustic-attraction 3s ease-out infinite; }
+  .signal-core::after { animation: acoustic-attraction 3s ease-out 1.5s infinite; }
+  .signal-core:hover {
+    transform: scale(1.08); border-color: rgba(52,211,153,.78);
+    box-shadow: 0 0 34px rgba(6,182,212,.4), inset 0 0 20px rgba(16,185,129,.2);
+  }
+  .signal-core:hover .play-icon { text-shadow: 0 0 12px #67e8f9, 0 0 20px rgba(16,185,129,.8); }
+  .signal-core.is-active {
+    border-color: var(--signal-color);
+    box-shadow: 0 0 30px var(--signal-glow), inset 0 0 18px var(--signal-glow);
+  }
+  .signal-core.is-active::before { animation: acoustic-burst .72s ease-out 1; }
+  .signal-core.is-active::after { animation: acoustic-burst .72s ease-out .12s 1; }
   .signal-core:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 4px; }
-  .play-icon { font-size: 19px; line-height: 1; transform: translateX(1px); }
-  .signal-canvas { display: none; width: 56px; height: 56px; border-radius: 50%; }
+  .play-icon { position: relative; z-index: 2; font-size: 22px; line-height: 1; transform: translateX(1px); }
+  .signal-canvas { position: relative; z-index: 2; display: none; width: 68px; height: 68px; border-radius: 50%; }
   .signal-core.is-active .play-icon { display: none; }
   .signal-core.is-active .signal-canvas { display: block; }
-  .pulse-message { min-height: 14px; margin: 0; color: #94a3b8; font-size: 10px; line-height: 1.4; text-align: center; white-space: nowrap; }
+  .orbit-ring {
+    position: absolute; z-index: 1; inset: -7px; border: 1px dashed var(--signal-color);
+    border-radius: 50%; opacity: 0; pointer-events: none;
+  }
+  .signal-core.is-active .orbit-ring { opacity: .7; animation: orbit-spin 12s linear infinite; }
+  .pulse-message {
+    width: max-content; max-width: 180px; max-height: 0; overflow: hidden; margin: 0;
+    color: var(--signal-color, #06b6d4); font-size: 10px; line-height: 1.4;
+    text-align: center; white-space: nowrap; opacity: 0; visibility: hidden;
+    transition: opacity .25s ease, max-height .25s ease, margin-top .25s ease, visibility .25s;
+  }
+  .signal-core.is-active + .pulse-message {
+    max-height: 36px; margin-top: 9px; opacity: 1; visibility: visible;
+  }
   .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
   .metric-card {
     position: relative; min-width: 0; overflow: hidden; padding: 23px 25px 20px;
@@ -786,6 +820,15 @@ PUBLIC_HTML = """<!DOCTYPE html>
     color: #8190a6; font-size: 11px; line-height: 1.6;
   }
   @keyframes status-pulse { 50% { opacity: .55; } }
+  @keyframes acoustic-attraction {
+    0% { opacity: .45; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.85); }
+  }
+  @keyframes acoustic-burst {
+    0% { opacity: .7; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(2.05); }
+  }
+  @keyframes orbit-spin { to { transform: rotate(360deg); } }
   @media (max-width: 680px) {
     body { padding: 22px 15px; }
     .hero { min-height: 215px; padding: 28px; }
@@ -801,12 +844,12 @@ PUBLIC_HTML = """<!DOCTYPE html>
     h1 { font-size: 15px; }
     .status-pill { padding: 8px 10px; font-size: 9px; }
     .hero { min-height: 0; padding: 23px 19px; gap: 8px; align-items: flex-start; }
-    .hero-copy { max-width: calc(100% - 80px); }
+    .hero-copy { max-width: calc(100% - 96px); }
     .hero h2 { max-width: 13ch; font-size: 28px; }
     .hero-copy p { font-size: 12px; }
     .mission-badge { gap: 5px; margin-top: 13px; padding: 7px 9px; border-radius: 13px; font-size: 10px; }
-    .signal-art { width: 72px; flex-basis: 72px; margin-top: 18px; }
-    .pulse-message { width: 80px; white-space: normal; font-size: 9px; }
+    .signal-art { width: 88px; flex-basis: 88px; margin-top: 18px; }
+    .pulse-message { width: 88px; max-width: 88px; white-space: normal; font-size: 9px; }
     .metrics { grid-template-columns: 1fr; gap: 12px; }
     .metric-card { padding: 19px 21px; }
     .metric-value { margin-top: 18px; }
@@ -814,7 +857,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .page-footer { flex-direction: column; gap: 5px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .status-pill.online .status-dot { animation: none; }
+    .status-pill.online .status-dot, .signal-core::before, .signal-core::after, .signal-core.is-active .orbit-ring { animation: none; }
   }
 </style>
 </head>
@@ -845,10 +888,11 @@ PUBLIC_HTML = """<!DOCTYPE html>
     </div>
     <div class="signal-art">
       <button id="pulse-button" class="signal-core" type="button" aria-label="Ativar monitor de sinal" aria-pressed="false">
+        <span class="orbit-ring" aria-hidden="true"></span>
         <span class="play-icon" aria-hidden="true">▶</span>
         <canvas id="signal-canvas" class="signal-canvas" width="112" height="112" aria-hidden="true"></canvas>
       </button>
-      <p id="pulse-message" class="pulse-message" role="status" aria-live="polite">Clique para monitorar sinal</p>
+      <p id="pulse-message" class="pulse-message" role="status" aria-live="polite"></p>
     </div>
   </section>
   <section class="metrics" aria-label="Indicadores da transmissão">
@@ -906,110 +950,139 @@ var signalSessionId = 0;
 var signalRequestSequence = 0;
 var lastSignalResponseSequence = 0;
 var sonarAudioContext = null;
-var sonarOscillators = new Set();
+var sonarOscillator = null;
+var sonarGain = null;
+var signalBreathTimer = 0;
+var signalBreathHigh = true;
 var signalAnimationFrame = 0;
-var signalQuality = {color: "#06b6d4", amplitude: 10, speed: .002, noise: 0};
+var signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 10, noise: 0, frequency: 432, pulseRate: 1.3};
 var signalCanvas = document.getElementById("signal-canvas");
 var signalContext = signalCanvas.getContext("2d");
-function playSonarSound(isStarting) {
-  if (!sonarEnabled) return;
+function updateAudioPulse() {
+  if (!sonarEnabled || !sonarAudioContext || !sonarGain || sonarAudioContext.state === "closed") return;
+  var halfPeriod = 500 / signalQuality.pulseRate;
+  var timeConstant = Math.min(.18, halfPeriod / 3.5);
+  sonarGain.gain.setTargetAtTime(signalBreathHigh ? .08 : .006, sonarAudioContext.currentTime, timeConstant);
+  signalBreathHigh = !signalBreathHigh;
+  signalBreathTimer = setTimeout(updateAudioPulse, halfPeriod);
+}
+function syncAudioSignal() {
+  if (!sonarEnabled || !sonarAudioContext || !sonarOscillator || sonarAudioContext.state === "closed") return;
+  sonarOscillator.frequency.setTargetAtTime(signalQuality.frequency, sonarAudioContext.currentTime, .18);
+  if (signalBreathTimer) clearTimeout(signalBreathTimer);
+  signalBreathTimer = 0;
+  signalBreathHigh = true;
+  updateAudioPulse();
+}
+function startSignalAudio() {
   var AudioContextType = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextType) return;
-  if (!sonarAudioContext || sonarAudioContext.state === "closed") {
-    sonarAudioContext = new AudioContextType();
-  }
-  var context = sonarAudioContext;
-  function scheduleTone() {
-    if (!sonarEnabled || context !== sonarAudioContext) return;
-    var now = context.currentTime;
-    var duration = isStarting ? .35 : .06;
-    var oscillator = context.createOscillator();
-    var gain = context.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(isStarting ? 580 : 800, now);
-    gain.gain.setValueAtTime(isStarting ? .15 : .03, now);
-    if (isStarting) {
-      oscillator.frequency.exponentialRampToValueAtTime(340, now + duration);
+  var context = new AudioContextType();
+  var oscillator = context.createOscillator();
+  var gain = context.createGain();
+  var now = context.currentTime;
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(432, now);
+  gain.gain.setValueAtTime(0, now);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.onended = function() {
+    oscillator.disconnect();
+    gain.disconnect();
+  };
+  oscillator.start(now);
+  sonarAudioContext = context;
+  sonarOscillator = oscillator;
+  sonarGain = gain;
+  context.resume().then(function() {
+    if (context === sonarAudioContext && sonarEnabled) syncAudioSignal();
+  }).catch(function(error) {
+    if (context === sonarAudioContext) {
+      console.warn("Não foi possível iniciar o áudio do monitor de sinal.", error);
+      stopSignalAudio(.2);
     }
-    gain.gain.exponentialRampToValueAtTime(.001, now + duration);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    sonarOscillators.add(oscillator);
-    oscillator.onended = function() {
-      sonarOscillators.delete(oscillator);
-      oscillator.disconnect();
-      gain.disconnect();
-    };
-    oscillator.start(now);
-    oscillator.stop(now + duration);
-  }
-  if (context.state === "suspended") {
-    context.resume().then(function() {
-      if (!sonarEnabled || context !== sonarAudioContext) {
-        if (context.state === "running") context.suspend();
-        return;
-      }
-      scheduleTone();
-    });
-  } else {
-    scheduleTone();
-  }
+  });
 }
-function stopSonarSound() {
-  sonarOscillators.forEach(function(oscillator) {
+function stopSignalAudio(fadeDuration) {
+  if (signalBreathTimer) clearTimeout(signalBreathTimer);
+  signalBreathTimer = 0;
+  var context = sonarAudioContext;
+  var oscillator = sonarOscillator;
+  var gain = sonarGain;
+  sonarAudioContext = null;
+  sonarOscillator = null;
+  sonarGain = null;
+  if (!context || context.state === "closed") return;
+  var now = context.currentTime;
+  if (gain) {
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0, now, Math.max(.01, fadeDuration / 5));
+  }
+  if (oscillator) {
     try {
-      oscillator.stop();
+      oscillator.stop(now + fadeDuration);
     } catch (error) {
       if (error.name !== "InvalidStateError") throw error;
     }
-  });
-  sonarOscillators.clear();
-  if (sonarAudioContext && sonarAudioContext.state !== "closed") {
-    sonarAudioContext.suspend();
   }
+  setTimeout(function() {
+    if (context.state !== "closed") {
+      context.close().catch(function(error) {
+        console.warn("Não foi possível fechar o áudio do monitor de sinal.", error);
+      });
+    }
+  }, fadeDuration * 1000);
 }
 function updateSignal(latencyMs, failed) {
   if (failed || latencyMs > 350) {
-    signalQuality = {color: "#f59e0b", amplitude: 4, speed: .0012, noise: .8};
-    document.getElementById("pulse-message").textContent = "Sinal Oscilando • " + latencyMs + "ms";
+    signalQuality = {color: "#f59e0b", glow: "rgba(245,158,11,.38)", amplitude: 4, noise: .8, frequency: 432, pulseRate: 1.8};
   } else if (latencyMs < 150) {
-    signalQuality = {color: "#10b981", amplitude: 16, speed: .004, noise: 0};
-    document.getElementById("pulse-message").textContent = "Sinal Excelente • " + latencyMs + "ms";
+    signalQuality = {color: "#10b981", glow: "rgba(16,185,129,.38)", amplitude: 16, noise: 0, frequency: 432, pulseRate: 1};
   } else {
-    signalQuality = {color: "#06b6d4", amplitude: 10, speed: .0024, noise: 0};
-    document.getElementById("pulse-message").textContent = "Sinal Estável • " + latencyMs + "ms";
+    signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 10, noise: 0, frequency: 432, pulseRate: 1.3};
   }
+  document.getElementById("pulse-message").textContent = "432 Hz • Sinal Estável • " + latencyMs + "ms";
+  var button = document.getElementById("pulse-button");
+  button.style.setProperty("--signal-color", signalQuality.color);
+  button.style.setProperty("--signal-glow", signalQuality.glow);
   document.getElementById("pulse-message").style.color = signalQuality.color;
+  syncAudioSignal();
+}
+function drawSignalWave(width, height, phase, amplitudeScale, opacity, lineWidth, shadowBlur) {
+  var scale = width / 56;
+  var centerY = height / 2;
+  signalContext.beginPath();
+  for (var x = 0; x <= width; x++) {
+    var wave = Math.sin((x / width) * Math.PI * 4 + phase);
+    var noise = signalQuality.noise ? (Math.random() - .5) * signalQuality.noise * scale : 0;
+    var y = centerY + wave * signalQuality.amplitude * amplitudeScale * scale + noise;
+    if (x === 0) signalContext.moveTo(x, y);
+    else signalContext.lineTo(x, y);
+  }
+  signalContext.strokeStyle = signalQuality.color;
+  signalContext.globalAlpha = opacity;
+  signalContext.lineWidth = lineWidth * scale;
+  signalContext.shadowColor = signalQuality.color;
+  signalContext.shadowBlur = shadowBlur;
+  signalContext.stroke();
 }
 function drawSignal() {
   if (!sonarEnabled || !signalContext) return;
   var width = signalCanvas.width;
   var height = signalCanvas.height;
-  var scale = width / 56;
-  var centerY = height / 2;
-  var phase = performance.now() * signalQuality.speed;
+  var phase = (performance.now() / 1000) * signalQuality.pulseRate * Math.PI * 2;
   signalContext.clearRect(0, 0, width, height);
   signalContext.save();
   signalContext.beginPath();
   signalContext.arc(width / 2, height / 2, width / 2 - 1, 0, Math.PI * 2);
   signalContext.clip();
-  signalContext.beginPath();
-  for (var x = 0; x <= width; x++) {
-    var wave = Math.sin((x / width) * Math.PI * 4 + phase);
-    var noise = signalQuality.noise ? (Math.random() - .5) * signalQuality.noise : 0;
-    var y = centerY + wave * signalQuality.amplitude * scale + noise * scale;
-    if (x === 0) signalContext.moveTo(x, y);
-    else signalContext.lineTo(x, y);
-  }
-  signalContext.strokeStyle = signalQuality.color;
-  signalContext.lineWidth = 2 * scale;
-  signalContext.shadowColor = signalQuality.color;
-  signalContext.shadowBlur = 7 * scale;
-  signalContext.stroke();
+  drawSignalWave(width, height, phase, 1, .95, 2.2, 14);
+  drawSignalWave(width, height, phase - Math.PI / 3, .64, .48, 1.1, 8);
+  signalContext.globalAlpha = 1;
   signalContext.restore();
   signalAnimationFrame = requestAnimationFrame(drawSignal);
 }
-function sync(isImmediateSignalCheck) {
+function sync() {
   var startedAt = performance.now();
   var requestSignalSession = signalSessionId;
   var requestSequence = ++signalRequestSequence;
@@ -1047,7 +1120,6 @@ function sync(isImmediateSignalCheck) {
         lastSignalResponseSequence = requestSequence;
         var latency = Math.max(0, Math.round(performance.now() - startedAt));
         updateSignal(latency, false);
-        if (!isImmediateSignalCheck) playSonarSound(false);
       }
     })
     .catch(function() {
@@ -1067,35 +1139,45 @@ function sync(isImmediateSignalCheck) {
         lastSignalResponseSequence = requestSequence;
         var latency = Math.max(0, Math.round(performance.now() - startedAt));
         updateSignal(latency, true);
-        if (!isImmediateSignalCheck) playSonarSound(false);
       }
     });
 }
-document.getElementById("pulse-button").addEventListener("click", function() {
-  sonarEnabled = !sonarEnabled;
+function setSignalMonitorActive(active, fadeDuration) {
+  if (sonarEnabled === active) return;
+  sonarEnabled = active;
   signalSessionId++;
   var button = document.getElementById("pulse-button");
   button.classList.toggle("is-active", sonarEnabled);
   button.setAttribute("aria-pressed", String(sonarEnabled));
   button.setAttribute("aria-label", sonarEnabled ? "Desativar monitor de sinal" : "Ativar monitor de sinal");
   if (sonarEnabled) {
-    signalQuality = {color: "#06b6d4", amplitude: 4, speed: .0018, noise: 0};
-    document.getElementById("pulse-message").textContent = "Medindo sinal…";
+    signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 4, noise: 0, frequency: 432, pulseRate: 1.3};
+    button.style.setProperty("--signal-color", signalQuality.color);
+    button.style.setProperty("--signal-glow", signalQuality.glow);
+    document.getElementById("pulse-message").textContent = "432 Hz • Medindo sinal…";
     document.getElementById("pulse-message").style.color = "#94a3b8";
     drawSignal();
-    playSonarSound(true);
-    sync(true);
+    startSignalAudio();
+    sync();
   } else {
     if (signalAnimationFrame) cancelAnimationFrame(signalAnimationFrame);
     signalAnimationFrame = 0;
     if (signalContext) signalContext.clearRect(0, 0, signalCanvas.width, signalCanvas.height);
-    stopSonarSound();
-    document.getElementById("pulse-message").textContent = "Clique para monitorar sinal";
+    stopSignalAudio(fadeDuration);
+    button.style.setProperty("--signal-color", "#06b6d4");
+    button.style.setProperty("--signal-glow", "rgba(6,182,212,.28)");
+    document.getElementById("pulse-message").textContent = "";
     document.getElementById("pulse-message").style.color = "#94a3b8";
   }
+}
+document.getElementById("pulse-button").addEventListener("click", function() {
+  setSignalMonitorActive(!sonarEnabled, .3);
+});
+document.addEventListener("visibilitychange", function() {
+  if (document.hidden && sonarEnabled) setSignalMonitorActive(false, .2);
 });
 sync();
-setInterval(function() { sync(false); }, 5000);
+setInterval(sync, 5000);
 </script>
 </body>
 </html>"""

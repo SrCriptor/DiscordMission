@@ -27,7 +27,19 @@ Você pode personalizar o jogo exibido no perfil e contabilizado na telemetria s
 - `GAME_NAME`: Nome do jogo exibido no status e enviado na telemetria (padrão: `Forza Horizon 5`).
 - `GAME_APP_ID`: Application ID oficial do jogo no Discord (padrão: `905961880789590076`).
 - `GAME_EXE`: Executável alternativo usado quando o catálogo do Discord não fornecer um para o jogo (padrão: `ForzaHorizon5.exe`).
-- `ADMIN_USERNAME` e `ADMIN_PASSWORD`: credenciais obrigatórias para habilitar `/admin`. Configure ambas como segredos no Render; a sessão expira após uma hora. Sem elas, o monitor público continua disponível e a área admin fica desativada.
+
+No Secret File `session.json` do Render, adicione a seção `admin` ao objeto existente, sem substituir os demais campos. Exemplo da estrutura:
+
+```json
+{
+  "admin": {
+    "username": "seu-login",
+    "password": "sua-senha"
+  }
+}
+```
+
+Não publique nem comite o `session.json`. A sessão do painel admin expira após uma hora.
 
 O endereço `/` mostra somente o status resumido do processo. O endereço `/admin` exige login e mostra métricas e logs de diagnóstico; campos reconhecidos de token e cookie são redigidos nos logs. Não use os logs para armazenar ou compartilhar credenciais.
 

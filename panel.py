@@ -7,6 +7,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("PORT", 10000))
+SESSION_JSON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "session.json")
 EVENTS = deque(maxlen=25)
 ADMIN_EVENTS = deque(maxlen=200)
 ADMIN_SESSIONS = {}
@@ -144,8 +145,22 @@ def add_event(kind, msg):
     ts = time.strftime("%H:%M")
     EVENTS.append({"ts": ts, "kind": kind, "msg": html.escape(msg)})
 
-def admin_credentials_configured():
-    return bool(os.environ.get("ADMIN_USERNAME") and os.environ.get("ADMIN_PASSWORD"))
+def load_admin_credentials():
+    try:
+        with open(SESSION_JSON_PATH, "r", encoding="utf-8") as session_file:
+            session_data = json.load(session_file)
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(session_data, dict):
+        return None
+    admin = session_data.get("admin")
+    if not isinstance(admin, dict):
+        return None
+    username = admin.get("username")
+    password = admin.get("password")
+    if not isinstance(username, str) or not username or not isinstance(password, str) or not password:
+        return None
+    return username, password
 
 def has_admin_session(cookie_header):
     cookies = SimpleCookie()
@@ -1089,8 +1104,8 @@ togglePassword.addEventListener("click", function() {
             return
 
         if path == "/admin":
-            if not admin_credentials_configured():
-                self._send_html(503, self._admin_login_page("Admin não configurado no ambiente."))
+            if load_admin_credentials() is None:
+                self._send_html(503, self._admin_login_page("Admin não configurado no session.json."))
                 return
             if not has_admin_session(self.headers.get("Cookie", "")):
                 self._send_html(200, self._admin_login_page())
@@ -1116,7 +1131,7 @@ togglePassword.addEventListener("click", function() {
             with open("assets/logo.png", "rb") as img_f:
                 self.wfile.write(img_f.read())
         elif path == "/api/status":
-            is_admin = admin_credentials_configured() and has_admin_session(self.headers.get("Cookie", ""))
+            is_admin = load_admin_credentials() is not None and has_admin_session(self.headers.get("Cookie", ""))
             payload = self._status_payload(is_admin)
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1135,8 +1150,9 @@ togglePassword.addEventListener("click", function() {
         if path != "/admin/login":
             self.send_error(404)
             return
-        if not admin_credentials_configured():
-            self._send_html(503, self._admin_login_page("Admin não configurado no ambiente."))
+        credentials = load_admin_credentials()
+        if credentials is None:
+            self._send_html(503, self._admin_login_page("Admin não configurado no session.json."))
             return
 
         remote_ip = self.client_address[0]
@@ -1158,11 +1174,11 @@ togglePassword.addEventListener("click", function() {
         submitted_password = form.get("password", [""])[0]
         username_valid = hmac.compare_digest(
             submitted_username.encode("utf-8"),
-            os.environ["ADMIN_USERNAME"].encode("utf-8"),
+            credentials[0].encode("utf-8"),
         )
         password_valid = hmac.compare_digest(
             submitted_password.encode("utf-8"),
-            os.environ["ADMIN_PASSWORD"].encode("utf-8"),
+            credentials[1].encode("utf-8"),
         )
         if not (username_valid and password_valid):
             record_admin_login_failure(remote_ip)

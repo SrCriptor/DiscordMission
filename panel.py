@@ -799,10 +799,30 @@ PUBLIC_HTML = """<!DOCTYPE html>
   #viewers { color: #4ade80; }
   .metric-note { margin: 12px 0 0; color: #738197; font-size: 12px; }
   .system-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px;
     margin-top: 16px; padding: 17px 22px; border-radius: 16px;
   }
   .system-item { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .system-item.motor { justify-self: start; }
+  .system-item.monitor { justify-self: center; }
+  .system-refresh {
+    display: inline-flex; align-items: center; justify-self: end; gap: 10px;
+    padding: 8px 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 999px;
+    background: rgba(255,255,255,.03); color: #a7b3c5;
+    font-size: 10px; font-weight: 700; letter-spacing: .02em; white-space: nowrap;
+    transition: border-color .2s ease, box-shadow .2s ease, color .2s ease;
+  }
+  .system-refresh.is-syncing {
+    border-color: rgba(16,185,129,.65); color: #a7f3d0;
+    box-shadow: 0 0 14px rgba(16,185,129,.16), inset 0 0 10px rgba(16,185,129,.07);
+  }
+  .refresh-ring { display: block; width: 16px; height: 16px; flex: 0 0 16px; transform: rotate(-90deg); }
+  .refresh-track, .refresh-progress { fill: none; stroke-width: 1.5; }
+  .refresh-track { stroke: rgba(255,255,255,.14); }
+  .refresh-progress {
+    stroke: url(#refresh-gradient); stroke-dasharray: 41; stroke-dashoffset: 41;
+    stroke-linecap: round; transition: stroke-dashoffset 5s linear;
+  }
   .system-indicator { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--muted); }
   .system-indicator.online { background: var(--green); box-shadow: 0 0 10px rgba(34,197,94,.45); }
   .system-copy { display: grid; gap: 3px; }
@@ -811,6 +831,10 @@ PUBLIC_HTML = """<!DOCTYPE html>
   .page-footer {
     display: flex; justify-content: space-between; gap: 12px; margin-top: 17px;
     color: #8190a6; font-size: 11px; line-height: 1.6;
+  }
+  @media (max-width: 720px) {
+    .system-bar { grid-template-columns: 1fr; align-items: start; gap: 15px; }
+    .system-item.motor, .system-item.monitor, .system-refresh { justify-self: start; }
   }
   @keyframes status-pulse { 50% { opacity: .55; } }
   @keyframes sonarPulse {
@@ -841,7 +865,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .metrics { grid-template-columns: 1fr; gap: 12px; }
     .metric-card { padding: 19px 21px; }
     .metric-value { margin-top: 18px; }
-    .system-bar { align-items: flex-start; flex-wrap: wrap; gap: 15px 22px; }
+    .system-bar { gap: 15px; }
     .page-footer { flex-direction: column; gap: 5px; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -910,21 +934,33 @@ PUBLIC_HTML = """<!DOCTYPE html>
     </article>
   </section>
   <section class="system-bar" aria-label="Estado do serviço">
-    <div class="system-item">
+    <div class="system-item motor">
       <span id="process-indicator" class="system-indicator {{PROCESS_INDICATOR_CLASS}}"></span>
       <div class="system-copy">
         <span class="system-label">Motor do bot</span>
         <strong id="process" class="system-value">{{PROCESS}}</strong>
       </div>
     </div>
-    <div class="system-item">
+    <div class="system-item monitor">
       <span id="monitor-indicator" class="system-indicator" aria-hidden="true"></span>
       <div class="system-copy">
         <span class="system-label">Monitor disponível há</span>
         <strong id="uptime" class="system-value">{{UPTIME}}</strong>
       </div>
     </div>
-    <span class="system-label">Atualização automática · 5 s</span>
+    <span id="refresh-capsule" class="system-refresh">
+      <svg class="refresh-ring" viewBox="0 0 16 16" aria-hidden="true">
+        <defs>
+          <linearGradient id="refresh-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#06b6d4"/>
+            <stop offset="100%" stop-color="#10b981"/>
+          </linearGradient>
+        </defs>
+        <circle class="refresh-track" cx="8" cy="8" r="6.5"/>
+        <circle id="refresh-progress" class="refresh-progress" cx="8" cy="8" r="6.5"/>
+      </svg>
+      <span id="refresh-label">Atualização automática · 5s</span>
+    </span>
   </section>
   <footer class="page-footer">
     <span>DiscordMission · Monitor público</span>
@@ -932,6 +968,50 @@ PUBLIC_HTML = """<!DOCTYPE html>
   </footer>
 </main>
 <script>
+var refreshCountdownTimer = 0;
+var refreshProgressFrame = 0;
+var refreshRequestId = 0;
+function startRefreshCountdown() {
+  var countdown = 5;
+  var label = document.getElementById("refresh-label");
+  var progress = document.getElementById("refresh-progress");
+  if (refreshCountdownTimer) clearInterval(refreshCountdownTimer);
+  document.getElementById("refresh-capsule").classList.remove("is-syncing");
+  progress.style.transition = "none";
+  progress.style.strokeDashoffset = "41";
+  if (refreshProgressFrame) cancelAnimationFrame(refreshProgressFrame);
+  refreshProgressFrame = requestAnimationFrame(function() {
+    progress.style.transition = "stroke-dashoffset 5s linear";
+    progress.style.strokeDashoffset = "0";
+  });
+  label.textContent = "Atualização automática · " + countdown + "s";
+  refreshCountdownTimer = setInterval(function() {
+    countdown -= 1;
+    if (countdown <= 0) {
+      clearInterval(refreshCountdownTimer);
+      refreshCountdownTimer = 0;
+      sync();
+      return;
+    }
+    label.textContent = "Atualização automática · " + countdown + "s";
+  }, 1000);
+}
+function showSyncingIndicator() {
+  var capsule = document.getElementById("refresh-capsule");
+  capsule.classList.add("is-syncing");
+  document.getElementById("refresh-label").textContent = "Sincronizando...";
+  var progress = document.getElementById("refresh-progress");
+  progress.style.transition = "none";
+  progress.style.strokeDashoffset = "0";
+}
+function finishSyncingIndicator(syncStartedAt, requestId) {
+  var delay = Math.max(0, 400 - (Date.now() - syncStartedAt));
+  setTimeout(function() {
+    if (requestId !== refreshRequestId) return;
+    document.getElementById("refresh-capsule").classList.remove("is-syncing");
+    startRefreshCountdown();
+  }, delay);
+}
 var sonarEnabled = false;
 var signalSessionId = 0;
 var signalRequestSequence = 0;
@@ -1087,6 +1167,13 @@ function drawSignal(timestamp) {
   signalAnimationFrame = requestAnimationFrame(drawSignal);
 }
 function sync() {
+  var refreshRequest = ++refreshRequestId;
+  var syncStartedAt = Date.now();
+  if (refreshCountdownTimer) {
+    clearInterval(refreshCountdownTimer);
+    refreshCountdownTimer = 0;
+  }
+  showSyncingIndicator();
   var startedAt = performance.now();
   var requestSignalSession = signalSessionId;
   var requestSequence = ++signalRequestSequence;
@@ -1143,6 +1230,11 @@ function sync() {
         lastSignalResponseSequence = requestSequence;
         var latency = Math.max(0, Math.round(performance.now() - startedAt));
         updateSignal(latency, true);
+      }
+    })
+    .finally(function() {
+      if (refreshRequest === refreshRequestId) {
+        finishSyncingIndicator(syncStartedAt, refreshRequest);
       }
     });
 }
@@ -1221,7 +1313,6 @@ document.addEventListener("visibilitychange", function() {
   }
 });
 sync();
-setInterval(sync, 5000);
 </script>
 </body>
 </html>"""
@@ -1266,10 +1357,10 @@ HTML = """<!DOCTYPE html>
   .brand span { font-size: 12px; color: var(--muted); }
   .topbar-actions { display: flex; align-items: center; gap: 9px; margin-left: auto; }
   .live-pill {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
-    background: rgba(34,197,94,0.15); color: var(--green);
-    border: 1px solid rgba(34,197,94,0.35);
+    display: inline-flex; min-height: 34px; align-items: center; gap: 7px;
+    padding: 0 11px; border: 1px solid rgba(16, 185, 129, 0.35);
+    border-radius: 999px; background: rgba(16, 185, 129, 0.1); color: #34d399;
+    font-size: 11px; font-weight: 700;
   }
   .live-pill.wait {
     background: rgba(245,158,11,0.15); color: var(--amber);
@@ -1420,13 +1511,14 @@ HTML = """<!DOCTYPE html>
     .tier-emblem { width: 21px; height: 21px; }
   }
   .feed {
-    display: flex; flex-direction: column; gap: 8px; height: 395px; min-width: 0;
+    display: flex; flex-direction: column; gap: 10px; height: 395px; min-width: 0;
     overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none;
   }
   .feed::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .feed, .feed * { -webkit-user-select: text; user-select: text; }
   .ev {
-    min-width: 0; background: rgba(56,189,248,.08); border-left: 3px solid var(--cyan);
+    position: relative; height: auto; min-height: fit-content; flex-shrink: 0; min-width: 0;
+    background: rgba(56,189,248,.08); border-left: 3px solid var(--cyan);
     border-radius: 10px; padding: 10px 12px; font-size: 13px; color: #bae6fd;
   }
   .ev-msg { display: block; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
@@ -1434,7 +1526,10 @@ HTML = """<!DOCTYPE html>
   .ev.ok { border-left-color: var(--green); background: rgba(34,197,94,.08); color: #bbf7d0; }
   .ev.live, .ev.err { border-left-color: var(--red); background: rgba(237,66,69,.09); color: #fecaca; }
   .ev.warn { border-left-color: var(--amber); background: rgba(245,158,11,.09); color: #fde68a; }
-  .ev.live-pinned { position: sticky; top: 0; z-index: 2; font-weight: 700; }
+  .ev.live-pinned { font-weight: 700; }
+  @media (min-width: 721px) {
+    .ev.live-pinned .ev-msg { overflow-wrap: normal; white-space: nowrap; font-size: 10px; }
+  }
   .foot {
     display: flex; align-items: center; justify-content: space-between;
     flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 11px; color: var(--muted);

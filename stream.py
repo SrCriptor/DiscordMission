@@ -1564,6 +1564,7 @@ class ViewerEngine:
                     if not msg:
                         continue
                     if isinstance(msg, dict) and msg.get("op") == "close":
+                        C.warn("viewer", f"alt gateway closed: {msg.get('code')} ({msg.get('reason', '')})")
                         break
 
                     op = msg.get("op")

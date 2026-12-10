@@ -36,6 +36,7 @@ TIERS = [
 ]
 
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+LABEL_RE = re.compile(r'\d{2}:\d{2}:\d{2}\s+\S+\s+([a-z_]+)\s+·')
 STDIN_RULES = [
     ("paste your discord account token", lambda: os.environ.get("DISCORD_TOKEN", "")),
     ("paste your cf_clearance cookie header", lambda: os.environ.get("DISCORD_COOKIE", "")),
@@ -47,6 +48,10 @@ STDIN_RULES = [
 
 from urllib.parse import urlsplit, urlunsplit
 WH_COOLDOWNS = {}
+
+def line_label(line: str) -> str:
+    m = LABEL_RE.search(line)
+    return m.group(1) if m else ""
 
 def prep_wh(url):
     raw = (url or "").strip()
@@ -320,22 +325,23 @@ def process_line(line):
             cooldown=3600,
         )
     elif ("fatal gateway" in low or "token rejected" in low or "authentication failed" in low or "4004" in low or "stream stopped repeatedly" in low):
-        if "4004" in low and "viewer" not in low and "alt" not in low:
-            send_wh(
-                "main_4004",
-                "Token da Conta Principal Expirado!",
-                "O Discord recusou o token principal (**Erro 4004**). Atualize o `token` no `session.json` (Secret File) e reinicie.",
-                0xED4245,
-                cooldown=3600,
-            )
-        elif "4004" in low:
-            send_wh(
-                "alt_4004",
-                "Token da Conta Secundaria (Alt) Expirado!",
-                "A conta secundaria foi desconectada (**Erro 4004**). As horas de live ficam pausadas ate atualizar o `viewer_token`.",
-                0xE67E22,
-                cooldown=3600,
-            )
+        if "4004" in low:
+            if line_label(line) == "viewer":
+                send_wh(
+                    "alt_4004",
+                    "Token da Conta Secundaria (Alt) Expirado!",
+                    "O Discord recusou o `viewer_token` da conta secundaria (**Erro 4004**). Atualize o `viewer_token`; as horas de live ficam pausadas ate a reconexao.",
+                    0xE67E22,
+                    cooldown=3600,
+                )
+            else:
+                send_wh(
+                    "main_4004",
+                    "Token da Conta Principal Expirado!",
+                    "O Discord recusou o token principal (**Erro 4004**). Atualize o `token` no `session.json` (Secret File) e reinicie.",
+                    0xED4245,
+                    cooldown=3600,
+                )
         if STATE["status"] != "RECONECTANDO...":
             STATE["reconnects"] += 1
             STATE["status"] = "RECONECTANDO..."

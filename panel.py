@@ -36,6 +36,14 @@ TIERS = [
 ]
 
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+STDIN_RULES = [
+    ("paste your discord account token", lambda: os.environ.get("DISCORD_TOKEN", "")),
+    ("paste your cf_clearance cookie header", lambda: os.environ.get("DISCORD_COOKIE", "")),
+    ("voice channel id (or link)", lambda: os.environ.get("CHANNEL_ID", "")),
+    ("try entering channel id again?", lambda: "y"),
+    ("start live stream", lambda: "1"),
+    ("press enter to return to menu", lambda: ""),
+]
 
 from urllib.parse import urlsplit, urlunsplit
 WH_COOLDOWNS = {}
@@ -340,16 +348,24 @@ def run_bot():
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, bufsize=1
         )
-        try:
-            CURRENT_PROC.stdin.write("1\n\n")
-            CURRENT_PROC.stdin.flush()
-        except Exception:
-            pass
+        stdin_last_sent = {}
 
         for raw in CURRENT_PROC.stdout:
             print(raw, end="", flush=True)
             clean = ANSI_RE.sub("", raw).strip()
             if clean:
+                clean_low = clean.lower()
+                now = time.monotonic()
+                for prompt, response in STDIN_RULES:
+                    if prompt in clean_low and (prompt not in stdin_last_sent or now - stdin_last_sent[prompt] >= 2):
+                        try:
+                            if CURRENT_PROC.poll() is None and CURRENT_PROC.stdin:
+                                CURRENT_PROC.stdin.write(response() + "\n")
+                                CURRENT_PROC.stdin.flush()
+                                stdin_last_sent[prompt] = now
+                        except (BrokenPipeError, OSError, ValueError) as exc:
+                            print(f"[panel] unable to answer stream prompt: {exc}", flush=True)
+                        break
                 try:
                     process_line(clean)
                 except Exception:

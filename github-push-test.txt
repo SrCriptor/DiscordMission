@@ -1,0 +1,4 @@
+Arquivo de verificacao do envio ao GitHub.
+Branch: backup/pre-hardening
+Pull request: #1
+Criado em: 2026-12-10

@@ -1,4 +1,6 @@
 import html, json, os, re, subprocess, threading, time, urllib.request
+import urllib.error
+import hmac
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -36,9 +38,22 @@ TIERS = [
 ]
 
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+LABEL_RE = re.compile(r'\d{2}:\d{2}:\d{2}\s+\S+\s+([a-z_]+)\s+·')
+STDIN_RULES = [
+    ("paste your discord account token", lambda: os.environ.get("DISCORD_TOKEN", "")),
+    ("paste your cf_clearance cookie header", lambda: os.environ.get("DISCORD_COOKIE", "")),
+    ("voice channel id (or link)", lambda: os.environ.get("CHANNEL_ID", "")),
+    ("try entering channel id again?", lambda: "y"),
+    ("start live stream", lambda: "1"),
+    ("press enter to return to menu", lambda: ""),
+]
 
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 WH_COOLDOWNS = {}
+
+def line_label(line: str) -> str:
+    m = LABEL_RE.search(line)
+    return m.group(1) if m else ""
 
 def prep_wh(url):
     raw = (url or "").strip()
@@ -121,13 +136,21 @@ def add_event(kind, msg):
     ts = time.strftime("%H:%M")
     EVENTS.append({"ts": ts, "kind": kind, "msg": html.escape(msg)})
 
-def kill_bot():
+def kill_bot(graceful=True):
     global CURRENT_PROC
     if CURRENT_PROC and CURRENT_PROC.poll() is None:
         try:
-            CURRENT_PROC.kill()
-        except Exception:
-            pass
+            if graceful:
+                CURRENT_PROC.terminate()
+                try:
+                    CURRENT_PROC.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    CURRENT_PROC.kill()
+                    CURRENT_PROC.wait()
+            else:
+                CURRENT_PROC.kill()
+        except ProcessLookupError:
+            return
 
 def watchdog_loop():
     """Se o bot travar por mais de 60 segundos sem contar tempo, mata e reinicia"""
@@ -140,64 +163,71 @@ def watchdog_loop():
             STATE["viewers"] = "0"
             add_event("err", "Congelamento detectado (60s sem resposta) — reiniciando...")
             LAST_ACTIVITY = time.time()
-            kill_bot()
+            kill_bot(graceful=True)
 
 def fetch_discord_base_hours():
     """Detecta automaticamente o nível exato (1 a 10) pelo hash do simple_icon_url"""
     time.sleep(5)
-    try:
-        if not os.path.exists("session.json"):
-            return
-        with open("session.json", "r", encoding="utf-8") as f:
-            sess = json.load(f)
-        token = sess.get("token") or sess.get("main_token") or ""
-        cookie = sess.get("cookie") or sess.get("cf_clearance") or ""
-        if not token:
-            return
+    while True:
+        try:
+            if os.path.exists("session.json"):
+                for attempt in range(3):
+                    try:
+                        with open("session.json", "r", encoding="utf-8") as f:
+                            sess = json.load(f)
+                        break
+                    except (OSError, UnicodeError, json.JSONDecodeError):
+                        if attempt == 2:
+                            raise
+                        time.sleep(0.3)
+                token = sess.get("token") or sess.get("main_token") or ""
+                cookie = sess.get("cookie") or sess.get("cf_clearance") or ""
+                if token:
+                    headers = {
+                        "Authorization": token,
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                        "Accept": "*/*"
+                    }
+                    if cookie:
+                        headers["Cookie"] = cookie if "cf_clearance=" in cookie else f"cf_clearance={cookie}"
 
-        headers = {
-            "Authorization": token,
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Accept": "*/*"
-        }
-        if cookie:
-            headers["Cookie"] = cookie if "cf_clearance=" in cookie else f"cf_clearance={cookie}"
+                    base_api = "https://discord" + ".com/api/v9/users/"
+                    req_me = urllib.request.Request(base_api + "@me", headers=headers)
+                    with urllib.request.urlopen(req_me, timeout=10) as resp:
+                        uid = json.loads(resp.read().decode()).get("id")
 
-        base_api = "https://discord" + ".com/api/v9/users/"
-        req_me = urllib.request.Request(base_api + "@me", headers=headers)
-        with urllib.request.urlopen(req_me, timeout=10) as resp:
-            uid = json.loads(resp.read().decode()).get("id")
+                    if uid:
+                        req_prof = urllib.request.Request(f"{base_api}{uid}/profile?with_mutual_guilds=false", headers=headers)
+                        with urllib.request.urlopen(req_prof, timeout=10) as resp:
+                            prof = json.loads(resp.read().decode())
 
-        if not uid:
-            return
+                        icon_tiers = {
+                            "c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38": 1.0,
+                            "2e25ba794f6f371ea0f52eb2d3c8fb2b04094a56f388515e13a9bd6d7949a018": 5.0,
+                            "4e847b4dca20fbf1c56d3a47cac3c9204f02113c9d5a270ebebdf12909c75848": 20.0,
+                            "27d0e6939f13dcf113243fc9eac642b15e9764ad891e06c5ed78d45a17678582": 75.0,
+                            "af681483be2035f14b0f2bfe2e25a8944c97149172938888ca1008edbe037aad": 150.0,
+                            "e69a0c86a476c9782ea1d3e7b5ba308eec3d9d6a3eae6ab8af3180f67d16b468": 300.0,
+                            "06b6206db966635cf626651bdb94eacce5a23ab05dc7f600f7d31aa482b2058c": 500.0,
+                            "1a3b9120ecd64c342083c37980b225d29ebf4544da6ab546c9268f87904c9dfe": 1000.0,
+                            "85f714b90ed3ceb1e00e1f2069bf3ebd564962fa940c92540061537a045e54ab": 2000.0,
+                            "61331d04b7a9542b38bfa59583360c0b9b93c6496a04f99c0ab37fa1d83ec58a": 5000.0,
+                        }
 
-        req_prof = urllib.request.Request(f"{base_api}{uid}/profile?with_mutual_guilds=false", headers=headers)
-        with urllib.request.urlopen(req_prof, timeout=10) as resp:
-            prof = json.loads(resp.read().decode())
-
-        icon_tiers = {
-            "c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38": 1.0,
-            "2e25ba794f6f371ea0f52eb2d3c8fb2b04094a56f388515e13a9bd6d7949a018": 5.0,
-            "4e847b4dca20fbf1c56d3a47cac3c9204f02113c9d5a270ebebdf12909c75848": 20.0,
-            "27d0e6939f13dcf113243fc9eac642b15e9764ad891e06c5ed78d45a17678582": 75.0,
-            "af681483be2035f14b0f2bfe2e25a8944c97149172938888ca1008edbe037aad": 150.0,
-            "e69a0c86a476c9782ea1d3e7b5ba308eec3d9d6a3eae6ab8af3180f67d16b468": 300.0,
-            "06b6206db966635cf626651bdb94eacce5a23ab05dc7f600f7d31aa482b2058c": 500.0,
-            "1a3b9120ecd64c342083c37980b225d29ebf4544da6ab546c9268f87904c9dfe": 1000.0,
-            "85f714b90ed3ceb1e00e1f2069bf3ebd564962fa940c92540061537a045e54ab": 2000.0,
-            "61331d04b7a9542b38bfa59583360c0b9b93c6496a04f99c0ab37fa1d83ec58a": 5000.0,
-        }
-
-        for badge in prof.get("badges", []):
-            if badge.get("id") == "streaming":
-                icon_url = str(badge.get("simple_icon_url", ""))
-                for h_code, base_hrs in icon_tiers.items():
-                    if h_code in icon_url and base_hrs > STATE["base_hours"]:
-                        STATE["base_hours"] = base_hrs
-                        add_event("ok", f"Nível do emblema detectado automaticamente (base: {base_hrs:.0f}h)")
-                break
-    except Exception:
-        pass
+                        for badge in prof.get("badges", []):
+                            if badge.get("id") == "streaming":
+                                icon_url = str(badge.get("simple_icon_url", ""))
+                                for h_code, base_hrs in icon_tiers.items():
+                                    if h_code in icon_url:
+                                        changed = STATE["base_hours"] != base_hrs
+                                        STATE["base_hours"] = base_hrs
+                                        if changed:
+                                            add_event("ok", f"Nível do emblema detectado automaticamente (base: {base_hrs:.0f}h)")
+                                        break
+                                break
+        except Exception as exc:
+            print(f"[PANEL BASE HOURS FAIL] {exc}", flush=True)
+        time.sleep(600)
 
 def fmt_eta(hours_left):
     if hours_left <= 0:
@@ -225,7 +255,14 @@ def process_line(line):
     global LAST_MIN_LOG, LAST_ACTIVITY
     low = line.lower()
 
-    if "gateway · connected" in low:
+    if "stream ended" in low or "ended ·" in low:
+        STATE["online"] = False
+        STATE["status"] = "ENCERRANDO..."
+        STATE["viewers"] = "0"
+        add_event("warn", "Sessão encerrada — finalizando o processo...")
+        kill_bot(graceful=True)
+        return
+    elif "gateway · connected" in low:
         LAST_ACTIVITY = time.time()
         add_event("ok", "Conectado ao Discord com sucesso")
     elif "authenticated" in low:
@@ -290,60 +327,89 @@ def process_line(line):
             cooldown=3600,
         )
     elif ("fatal gateway" in low or "token rejected" in low or "authentication failed" in low or "4004" in low or "stream stopped repeatedly" in low):
-        if "4004" in low and "viewer" not in low and "alt" not in low:
-            send_wh(
-                "main_4004",
-                "Token da Conta Principal Expirado!",
-                "O Discord recusou o token principal (**Erro 4004**). Atualize o `token` no `session.json` (Secret File) e reinicie.",
-                0xED4245,
-                cooldown=3600,
-            )
-        elif "4004" in low:
-            send_wh(
-                "alt_4004",
-                "Token da Conta Secundaria (Alt) Expirado!",
-                "A conta secundaria foi desconectada (**Erro 4004**). As horas de live ficam pausadas ate atualizar o `viewer_token`.",
-                0xE67E22,
-                cooldown=3600,
-            )
+        if "4004" in low:
+            if line_label(line) == "viewer":
+                send_wh(
+                    "alt_4004",
+                    "Token da Conta Secundaria (Alt) Expirado!",
+                    "O Discord recusou o `viewer_token` da conta secundaria (**Erro 4004**). Atualize o `viewer_token`; as horas de live ficam pausadas ate a reconexao.",
+                    0xE67E22,
+                    cooldown=3600,
+                )
+            else:
+                send_wh(
+                    "main_4004",
+                    "Token da Conta Principal Expirado!",
+                    "O Discord recusou o token principal (**Erro 4004**). Atualize o `token` no `session.json` (Secret File) e reinicie.",
+                    0xED4245,
+                    cooldown=3600,
+                )
         if STATE["status"] != "RECONECTANDO...":
             STATE["reconnects"] += 1
             STATE["status"] = "RECONECTANDO..."
             STATE["online"] = False
             STATE["viewers"] = "0"
             add_event("err", "Queda detectada — forçando reconexão agora...")
-            kill_bot()
+            kill_bot(graceful=True)
 
 def run_bot():
     global CURRENT_PROC, LAST_MIN_LOG, LAST_ACTIVITY
     while True:
         LAST_MIN_LOG = -1
         LAST_ACTIVITY = time.time()
+        STATE["status"] = "LIGANDO..."
+        STATE["online"] = False
+        STATE["viewers"] = "0"
         add_event("info", "Iniciando conexão com o Discord...")
         CURRENT_PROC = subprocess.Popen(
             ["python3", "-u", "stream.py"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, bufsize=1
         )
-        try:
-            CURRENT_PROC.stdin.write("1\n\n")
-            CURRENT_PROC.stdin.flush()
-        except Exception:
-            pass
-
-        for raw in CURRENT_PROC.stdout:
+        stdin_last_sent = {}
+        pending = ""
+        while True:
+            raw = CURRENT_PROC.stdout.read(1)
+            if not raw:
+                break
             print(raw, end="", flush=True)
-            clean = ANSI_RE.sub("", raw).strip()
+            pending += raw
+            clean = ANSI_RE.sub("", pending).strip()
             if clean:
-                try:
-                    process_line(clean)
-                except Exception:
-                    pass
+                clean_low = clean.lower()
+                now = time.monotonic()
+                for prompt, response in STDIN_RULES:
+                    if prompt in clean_low and (prompt not in stdin_last_sent or now - stdin_last_sent[prompt] >= 2):
+                        try:
+                            if CURRENT_PROC.poll() is None and CURRENT_PROC.stdin:
+                                CURRENT_PROC.stdin.write(response() + "\n")
+                                CURRENT_PROC.stdin.flush()
+                                stdin_last_sent[prompt] = now
+                        except (BrokenPipeError, OSError, ValueError) as exc:
+                            print(f"[panel] unable to answer stream prompt: {exc}", flush=True)
+                        break
+            if raw == "\n":
+                if clean:
+                    try:
+                        process_line(clean)
+                    except Exception:
+                        pass
+                pending = ""
 
-        STATE["online"] = False
-        STATE["status"] = "RECONECTANDO..."
-        STATE["viewers"] = "0"
-        add_event("warn", "Reiniciando sessão em 8 segundos...")
+        clean = ANSI_RE.sub("", pending).strip()
+        if clean:
+            try:
+                process_line(clean)
+            except Exception:
+                pass
+
+        if STATE["status"] == "ENCERRANDO...":
+            add_event("info", "Preparando nova sessão em 8 segundos...")
+        else:
+            STATE["online"] = False
+            STATE["status"] = "RECONECTANDO..."
+            STATE["viewers"] = "0"
+            add_event("warn", "Reiniciando sessão em 8 segundos...")
         time.sleep(8)
 
 HTML = """<!DOCTYPE html>
@@ -351,6 +417,7 @@ HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="panel-token" content="">
 <title>Monitor da Live - Discord</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <style>
@@ -405,6 +472,29 @@ HTML = """<!DOCTYPE html>
   .panel-title {
     font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 14px;
     display: flex; justify-content: space-between; align-items: center;
+  }
+  .panel-tools { display: flex; align-items: center; gap: 8px; }
+  .copy-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.09);
+    color: var(--muted); font: inherit; font-size: 11px; font-weight: 700;
+    padding: 3px 8px; border-radius: 999px; cursor: pointer;
+    transition: color .15s ease, border-color .15s ease, background .15s ease;
+  }
+  .copy-btn:hover {
+    color: var(--cyan); border-color: rgba(56,189,248,.45);
+    background: rgba(56,189,248,.08);
+  }
+  .copy-btn:active { transform: translateY(1px); }
+  .copy-btn.ok {
+    color: var(--green); border-color: rgba(34,197,94,.45);
+    background: rgba(34,197,94,.1);
+  }
+  .copy-btn svg { width: 11px; height: 11px; }
+  @media (max-width: 840px) {
+    .panel-title > span:first-child { min-width: 0; }
+    .panel-tools { flex-shrink: 0; }
   }
   .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .kpi {
@@ -527,7 +617,18 @@ HTML = """<!DOCTYPE html>
     <div class="panel">
       <div class="panel-title">
         <span>O que está acontecendo agora</span>
-        <span style="color:#22c55e;">Ao vivo</span>
+        <div class="panel-tools">
+          <span style="color:#22c55e;">Ao vivo</span>
+          <button type="button" id="copy-log" class="copy-btn" title="Copiar log"
+                  aria-label="Copiar log do painel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2"/>
+              <path d="M5 15V5a2 2 0 0 1 2-2h10"/>
+            </svg>
+            <span id="copy-log-label">Copiar</span>
+          </button>
+        </div>
       </div>
       <div class="feed" id="feed"></div>
       <div class="foot">
@@ -538,11 +639,12 @@ HTML = """<!DOCTYPE html>
   </div>
 </div>
 <script>
+var panelToken = document.querySelector('meta[name="panel-token"]').content;
 function updateClock() {
   document.getElementById("clock").textContent = new Date().toLocaleTimeString("pt-BR");
 }
 function sync() {
-  fetch("/api/status")
+  fetch("/api/status", panelToken ? {headers: {"X-Panel-Token": panelToken}} : {})
     .then(function(r) { return r.json(); })
     .then(function(d) {
       document.getElementById("status").textContent = d.status || "LIGANDO...";
@@ -585,6 +687,61 @@ function sync() {
     })
     .catch(function(e) {});
 }
+function buildLogText() {
+  var out = ["DiscordMission · log do painel · " + new Date().toLocaleString("pt-BR")];
+  var nodes = document.querySelectorAll("#feed .ev");
+  for (var i = nodes.length - 1; i >= 0; i--) {
+    var msgEl = nodes[i].querySelector("span:first-child");
+    if (!msgEl) continue;
+    var tsEl = nodes[i].querySelector(".ev-ts");
+    out.push("[" + (tsEl ? tsEl.textContent : "--:--") + "] " + msgEl.textContent);
+  }
+  return out.join("\n");
+}
+
+function writeClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text);
+  }
+  return new Promise(function (resolve, reject) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy") ? resolve() : reject(new Error("execCommand"));
+    } catch (e) {
+      reject(e);
+    } finally {
+      document.body.removeChild(ta);
+    }
+  });
+}
+
+function flashCopyState(btn, label, text, ok) {
+  btn.classList.toggle("ok", ok);
+  label.textContent = text;
+  clearTimeout(btn._t);
+  btn._t = setTimeout(function () {
+    btn.classList.remove("ok");
+    label.textContent = "Copiar";
+  }, 1600);
+}
+
+document.getElementById("copy-log").addEventListener("click", function () {
+  var btn = this;
+  var label = document.getElementById("copy-log-label");
+  var text = buildLogText();
+  if (text.split("\n").length <= 1) {
+    flashCopyState(btn, label, "Sem eventos", false);
+    return;
+  }
+  writeClipboard(text)
+    .then(function () { flashCopyState(btn, label, "Copiado!", true); })
+    .catch(function () { flashCopyState(btn, label, "Falhou", false); });
+});
 updateClock();
 setInterval(updateClock, 1000);
 sync();
@@ -595,19 +752,34 @@ setInterval(sync, 3000);
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/":
+        parsed_path = urlsplit(self.path)
+        path = parsed_path.path
+        query_token = parse_qs(parsed_path.query).get("token", [""])[0]
+        header_token = self.headers.get("X-Panel-Token", "")
+        configured_token = os.environ.get("PANEL_TOKEN")
+        query_token_valid = bool(query_token) and configured_token is not None and hmac.compare_digest(query_token, configured_token)
+        header_token_valid = bool(header_token) and configured_token is not None and hmac.compare_digest(header_token, configured_token)
+        if path in ("/", "/api/status") and configured_token is not None and not (query_token_valid or header_token_valid):
+            self.send_error(401)
+            return
+
+        if path == "/":
+            page = HTML.replace(
+                '<meta name="panel-token" content="">',
+                f'<meta name="panel-token" content="{html.escape(query_token if query_token_valid else header_token if header_token_valid else "", quote=True)}">',
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(HTML.encode("utf-8"))
-        elif self.path == "/logo.png" and os.path.exists("assets/logo.png"):
+            self.wfile.write(page.encode("utf-8"))
+        elif path == "/logo.png" and os.path.exists("assets/logo.png"):
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             with open("assets/logo.png", "rb") as img_f:
                 self.wfile.write(img_f.read())
-        elif self.path == "/api/status":
+        elif path == "/api/status":
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()

@@ -109,7 +109,7 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
             })
         embed["fields"] = clean_fields
     body = json.dumps({
-        "username": "DiscordMission • Monitor",
+        "username": "Mission Monitor",
         "avatar_url": "https://discordmission.onrender.com/webhook-avatar.png",
         "allowed_mentions": {"parse": []},
         "embeds": [embed],

@@ -1714,7 +1714,7 @@ def _send_game_science(state: State, session: Session, events: list[dict]) -> in
         "content-type": "application/json",
         "cookie": state.cookie,
         "origin": "https://discord.com",
-        "referer": "https://discord.com",
+        "referer": "https://discord.com/channels/@me",
         "user-agent": USER_AGENT,
         "x-debug-options": "bugReporterEnabled",
         "x-discord-locale": "en-US",

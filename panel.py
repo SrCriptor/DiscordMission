@@ -98,11 +98,12 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
     if cooldown > 0 and (now - WH_COOLDOWNS.get(key, 0.0)) < cooldown:
         return
     WH_COOLDOWNS[key] = now
+    avatar_url = "https://discordmission.onrender.com/webhook-avatar.png"
     embed = {
         "author": {
             "name": "MISSION MONITOR • STATUS 24/7",
             "url": "https://discordmission.onrender.com",
-            "icon_url": "https://discordmission.onrender.com/logo.png",
+            "icon_url": avatar_url,
         },
         "title": str(title or "Atualização do monitoramento")[:256],
         "description": str(desc or "Sem detalhes adicionais.")[:4096],
@@ -112,6 +113,7 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
         },
         "footer": {
             "text": "DiscordMission • Render Cloud Engine",
+            "icon_url": avatar_url,
         },
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
@@ -125,8 +127,8 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
             })
         embed["fields"] = clean_fields
     body = json.dumps({
-        "username": "Mission Monitor",
-        "avatar_url": "https://discordmission.onrender.com/webhook-avatar.png",
+        "username": "Mission Monitor [APP]",
+        "avatar_url": avatar_url,
         "allowed_mentions": {"parse": []},
         "embeds": [embed],
     }, ensure_ascii=True).encode("utf-8")
@@ -482,14 +484,18 @@ def process_line(line):
             send_wh(
                 "live_ok",
                 "🟢 Transmissão & Farm Ativos!",
-                "Conexão estabelecida com sucesso. O **Go Live** e a **telemetria de horas** já estão rodando em paralelo.\n\n```yaml\nModo: Go Live (H.264/Opus) + Telemetria /science\n```",
+                "Conexão estabelecida com sucesso. O Go Live (`H.264/Opus`) e a telemetria de horas (`/science`) já estão rodando em paralelo.",
                 0x22C55E,
                 [
                     {"name": "🎮 Jogo Ativo", "value": f"`{os.environ.get('GAME_NAME') or 'Forza Horizon 5'}`", "inline": True},
                     {"name": "⚡ Farm Duplo", "value": "`Live + Tempo de Jogo`", "inline": True},
-                    {"name": "📡 Transmissão", "value": "Go Live detectado", "inline": False},
-                    {"name": "👥 Espectadores", "value": f"{STATE['viewers']} assistindo", "inline": False},
-                    {"name": "🌐 Painel Web", "value": "[Abrir Monitor da Live](https://discordmission.onrender.com)", "inline": False},
+                    {"name": "\u200b", "value": "\u200b", "inline": True},
+                    {"name": "📡 Transmissão", "value": "`Go Live detectado`", "inline": True},
+                    {"name": "👥 Espectadores", "value": f"`{STATE['viewers']} assistindo`", "inline": True},
+                    {"name": "\u200b", "value": "\u200b", "inline": True},
+                    {"name": "\u200b", "value": "\u200b", "inline": True},
+                    {"name": "🌐 Painel Web", "value": "[Abrir Monitor da Live](https://discordmission.onrender.com)", "inline": True},
+                    {"name": "\u200b", "value": "\u200b", "inline": True},
                 ],
                 cooldown=600,
             )
@@ -639,6 +645,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0b0e14">
 <title>DiscordMission · Central da Live</title>
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
   :root {
     color-scheme: dark; font-family: "Segoe UI", Inter, system-ui, sans-serif;
@@ -700,8 +707,18 @@ PUBLIC_HTML = """<!DOCTYPE html>
   .hero-kicker .status-dot { background: var(--cyan); }
   .hero h2 { max-width: 15ch; margin: 16px 0 10px; font-size: clamp(29px, 4vw, 43px); line-height: 1.08; letter-spacing: -.045em; }
   .hero-copy p { max-width: 54ch; margin: 0; color: #a7b3c5; font-size: 14px; line-height: 1.7; }
+  .mission-badge {
+    display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px;
+    max-width: 100%; margin-top: 17px; padding: 8px 11px;
+    border: 1px solid rgba(148,163,184,.16); border-radius: 999px;
+    background: rgba(8,13,22,.38); color: #cbd5e1; font-size: 11px; font-weight: 650;
+  }
+  .mission-badge .mission-separator { color: #64748b; }
+  .mission-badge #active-game { color: #e2e8f0; }
+  .mission-badge #farm-mode { color: #86efac; }
   .signal-art {
     position: relative; z-index: 1; display: grid; width: 150px; height: 150px;
+    align-content: center; justify-items: center;
     flex: 0 0 150px; place-items: center; border: 1px solid rgba(56,189,248,.17);
     border-radius: 50%; background: radial-gradient(circle, rgba(56,189,248,.1), rgba(56,189,248,.025) 62%, transparent 63%);
   }
@@ -711,11 +728,38 @@ PUBLIC_HTML = """<!DOCTYPE html>
   }
   .signal-art::after { inset: 29px; border-color: rgba(88,101,242,.24); }
   .signal-core {
-    display: grid; width: 58px; height: 58px; place-items: center; z-index: 1;
-    border: 1px solid rgba(56,189,248,.32); border-radius: 18px;
-    background: linear-gradient(145deg, rgba(56,189,248,.2), rgba(88,101,242,.2));
-    box-shadow: 0 0 30px rgba(56,189,248,.16); color: #bae6fd; font-size: 21px;
+    position: relative; display: grid; width: 58px; height: 58px; place-items: center; z-index: 2;
+    padding: 0; border: 1px solid rgba(56,189,248,.36); border-radius: 50%;
+    background: linear-gradient(145deg, rgba(56,189,248,.22), rgba(88,101,242,.2));
+    box-shadow: 0 0 30px rgba(56,189,248,.16); color: #bae6fd; cursor: pointer;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
   }
+  .signal-core:hover { transform: translateY(-2px) scale(1.05); border-color: rgba(74,222,128,.55); box-shadow: 0 0 35px rgba(56,189,248,.25); }
+  .signal-core:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 4px; }
+  .play-icon { font-size: 20px; transition: opacity .18s ease, transform .18s ease; }
+  .equalizer {
+    position: absolute; display: flex; align-items: center; justify-content: center; gap: 3px;
+    opacity: 0; transform: scale(.8); transition: opacity .18s ease, transform .18s ease;
+  }
+  .equalizer span {
+    width: 3px; height: 9px; border-radius: 3px;
+    background: linear-gradient(180deg, #67e8f9, #4ade80);
+    transform: scaleY(.55); transform-origin: center;
+  }
+  .signal-core.is-active .play-icon { opacity: 0; transform: scale(.7); }
+  .signal-core.is-active .equalizer { opacity: 1; transform: scale(1); }
+  .signal-core.is-active .equalizer span { animation: equalize .72s ease-in-out infinite alternate; }
+  .signal-core.is-active .equalizer span:nth-child(2) { animation-delay: -.42s; }
+  .signal-core.is-active .equalizer span:nth-child(3) { animation-delay: -.2s; }
+  .signal-core.is-active .equalizer span:nth-child(4) { animation-delay: -.55s; }
+  .sonar-wave {
+    position: absolute; left: 50%; top: 50%; z-index: 1; width: 58px; height: 58px;
+    margin: -29px 0 0 -29px; border: 1px solid rgba(74,222,128,.45);
+    border-radius: 50%; opacity: 0; pointer-events: none; transform: scale(.75);
+  }
+  .sonar-active .sonar-wave { animation: sonar 2.4s ease-out infinite; }
+  .sonar-active .sonar-wave.delay { animation-delay: 1.2s; border-color: rgba(56,189,248,.42); }
+  .pulse-message { min-height: 28px; margin: 9px -24px 0; color: #94a3b8; font-size: 10px; line-height: 1.4; text-align: center; white-space: nowrap; }
   .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
   .metric-card {
     position: relative; min-width: 0; overflow: hidden; padding: 23px 25px 20px;
@@ -755,19 +799,22 @@ PUBLIC_HTML = """<!DOCTYPE html>
   .system-copy { display: grid; gap: 3px; }
   .system-label { color: #738197; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .system-value { color: #d7dfeb; font-size: 12px; font-weight: 700; }
-  .system-divider { width: 1px; height: 30px; background: var(--border); }
   .page-footer {
     display: flex; justify-content: space-between; gap: 12px; margin-top: 17px;
-    color: #64748b; font-size: 11px; line-height: 1.6;
+    color: #8190a6; font-size: 11px; line-height: 1.6;
   }
   @keyframes status-pulse { 50% { opacity: .55; } }
+  @keyframes equalize { from { transform: scaleY(.4); } to { transform: scaleY(1.35); } }
+  @keyframes sonar { 0% { opacity: .65; transform: scale(.75); } 100% { opacity: 0; transform: scale(7.5); } }
   @media (max-width: 680px) {
     body { padding: 22px 15px; }
     .hero { min-height: 215px; padding: 28px; }
     .signal-art { width: 112px; height: 112px; flex-basis: 112px; }
     .signal-art::before { inset: 10px; }
     .signal-art::after { inset: 22px; }
-    .signal-core { width: 48px; height: 48px; border-radius: 15px; }
+    .signal-core { width: 48px; height: 48px; }
+    .sonar-wave { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+    .pulse-message { margin-right: -18px; margin-left: -18px; font-size: 9px; }
     .metric-card { padding: 20px; }
     .system-bar { padding: 15px 18px; }
   }
@@ -778,19 +825,23 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .brand-kicker { font-size: 9px; }
     h1 { font-size: 15px; }
     .status-pill { padding: 8px 10px; font-size: 9px; }
-    .hero { min-height: 0; padding: 25px 22px; }
-    .hero h2 { max-width: 13ch; font-size: 30px; }
-    .hero-copy p { font-size: 13px; }
-    .signal-art { display: none; }
+    .hero { min-height: 0; padding: 23px 19px; gap: 8px; align-items: flex-start; }
+    .hero-copy { max-width: calc(100% - 70px); }
+    .hero h2 { max-width: 13ch; font-size: 28px; }
+    .hero-copy p { font-size: 12px; }
+    .mission-badge { gap: 5px; margin-top: 13px; padding: 7px 9px; border-radius: 13px; font-size: 10px; }
+    .signal-art { width: 58px; height: 58px; flex-basis: 58px; margin-top: 18px; border: 0; background: none; }
+    .signal-art::before, .signal-art::after { display: none; }
+    .signal-core { width: 48px; height: 48px; }
+    .pulse-message { position: absolute; top: 100%; right: -24px; width: 112px; margin: 5px 0 0; white-space: normal; }
     .metrics { grid-template-columns: 1fr; gap: 12px; }
     .metric-card { padding: 19px 21px; }
     .metric-value { margin-top: 18px; }
     .system-bar { align-items: flex-start; flex-wrap: wrap; gap: 15px 22px; }
-    .system-divider { display: none; }
     .page-footer { flex-direction: column; gap: 5px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .status-pill.online .status-dot { animation: none; }
+    .status-pill.online .status-dot, .sonar-active .sonar-wave, .signal-core.is-active .equalizer span { animation: none; }
   }
 </style>
 </head>
@@ -813,8 +864,21 @@ PUBLIC_HTML = """<!DOCTYPE html>
       <div class="hero-kicker"><span class="status-dot"></span> ACOMPANHAMENTO EM TEMPO REAL</div>
       <h2 id="live-state">{{LIVE_STATE}}</h2>
       <p id="live-description">{{LIVE_DESCRIPTION}}</p>
+      <div id="mission-badge" class="mission-badge" aria-label="Jogo e modo ativos">
+        <span>🎮 <span id="active-game">{{GAME_NAME}}</span></span>
+        <span class="mission-separator" aria-hidden="true">•</span>
+        <span>⚡ <span id="farm-mode">{{FARM_MODE}}</span></span>
+      </div>
     </div>
-    <div class="signal-art" aria-hidden="true"><div class="signal-core">▶</div></div>
+    <div id="signal-art" class="signal-art">
+      <span class="sonar-wave" aria-hidden="true"></span>
+      <span class="sonar-wave delay" aria-hidden="true"></span>
+      <button id="pulse-button" class="signal-core" type="button" aria-label="Ativar pulso de saúde" aria-pressed="false">
+        <span class="play-icon" aria-hidden="true">▶</span>
+        <span class="equalizer" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+      </button>
+      <p id="pulse-message" class="pulse-message" role="status" aria-live="polite"></p>
+    </div>
   </section>
   <section class="metrics" aria-label="Indicadores da transmissão">
     <article class="metric-card session">
@@ -851,7 +915,6 @@ PUBLIC_HTML = """<!DOCTYPE html>
         <strong id="process" class="system-value">{{PROCESS}}</strong>
       </div>
     </div>
-    <span class="system-divider" aria-hidden="true"></span>
     <div class="system-item">
       <span id="monitor-indicator" class="system-indicator" aria-hidden="true"></span>
       <div class="system-copy">
@@ -867,7 +930,9 @@ PUBLIC_HTML = """<!DOCTYPE html>
   </footer>
 </main>
 <script>
-function sync() {
+var sonarEnabled = false;
+function sync(measureLatency) {
+  var startedAt = performance.now();
   fetch("/api/status", {cache: "no-store"})
     .then(function(response) {
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -892,9 +957,16 @@ function sync() {
       document.getElementById("count-note").textContent = online ? "Tempo contado nesta transmissão" : "Disponível durante uma transmissão";
       document.getElementById("viewers").textContent = online ? (data.viewers || "—") : "—";
       document.getElementById("viewers-note").textContent = online ? "Pessoas acompanhando agora" : "Disponível durante uma transmissão";
+      document.getElementById("active-game").textContent = data.game_name || "Jogo não informado";
+      document.getElementById("farm-mode").textContent = data.farm_mode || "Em espera";
       process.textContent = running ? "Operacional" : "Parado";
       processIndicator.className = "system-indicator" + (running ? " online" : "");
       document.getElementById("uptime").textContent = data.uptime || "--";
+      if (measureLatency && sonarEnabled) {
+        var latency = Math.max(0, Math.round(performance.now() - startedAt));
+        var health = running ? "Servidor & script sincronizados" : "Servidor sincronizado";
+        document.getElementById("pulse-message").textContent = "Pulso ativo • " + health + " (" + latency + "ms)";
+      }
     })
     .catch(function() {
       document.getElementById("status-pill").className = "status-pill";
@@ -909,8 +981,21 @@ function sync() {
       document.getElementById("viewers").textContent = "—";
       document.getElementById("viewers-note").textContent = "Dados temporariamente indisponíveis";
       document.getElementById("uptime").textContent = "—";
+      if (measureLatency && sonarEnabled) {
+        document.getElementById("pulse-message").textContent = "Pulso sem resposta • tente novamente em instantes";
+      }
     });
 }
+document.getElementById("pulse-button").addEventListener("click", function() {
+  sonarEnabled = !sonarEnabled;
+  var button = document.getElementById("pulse-button");
+  document.getElementById("signal-art").classList.toggle("sonar-active", sonarEnabled);
+  button.classList.toggle("is-active", sonarEnabled);
+  button.setAttribute("aria-pressed", String(sonarEnabled));
+  button.setAttribute("aria-label", sonarEnabled ? "Desativar pulso de saúde" : "Ativar pulso de saúde");
+  document.getElementById("pulse-message").textContent = "";
+  if (sonarEnabled) sync(true);
+});
 sync();
 setInterval(sync, 5000);
 </script>
@@ -1001,14 +1086,6 @@ HTML = """<!DOCTYPE html>
     font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 14px;
     display: flex; justify-content: space-between; align-items: center;
   }
-  .panel-tag {
-    display: inline-flex; align-items: center; gap: 7px;
-    color: #4ade80; font-size: 10px; font-weight: 700; letter-spacing: .04em;
-  }
-  .panel-tag::before {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: currentColor; box-shadow: 0 0 10px rgba(74,222,128,.35); content: "";
-  }
   .panel-tools { display: flex; align-items: center; gap: 8px; }
   .copy-btn {
     display: inline-flex; align-items: center; gap: 5px;
@@ -1050,28 +1127,41 @@ HTML = """<!DOCTYPE html>
     background: var(--card); border: 1px solid rgba(255,255,255,0.05);
     border-radius: 14px; padding: 16px; margin-top: 12px;
   }
-  .curr-badge {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(88,101,242,0.18); color: #a5b4fc;
-    border: 1px solid rgba(88,101,242,0.35);
-    max-width: 100%; padding: 4px 10px; border-radius: 999px;
-    font-size: 11.5px; font-weight: 700;
-  }
   .tier-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     font-size: 13px; font-weight: 700; margin-bottom: 8px;
   }
-  .tier-label-group { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-  .tier-emblem { display: block; width: 25px; height: 25px; flex: 0 0 25px; object-fit: contain; }
+  .tier-label-group { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+  .tier-emblem-circle {
+    display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center;
+    border: 1px solid var(--emblem-border); border-radius: 50%;
+    background: var(--emblem-bg); box-shadow: inset 0 0 12px var(--emblem-glow);
+  }
+  .tier-emblem-circle.current {
+    --emblem-border: rgba(74,222,128,.42); --emblem-bg: rgba(34,197,94,.12);
+    --emblem-glow: rgba(74,222,128,.08);
+  }
+  .tier-emblem-circle.next {
+    --emblem-border: rgba(56,189,248,.42); --emblem-bg: rgba(56,189,248,.12);
+    --emblem-glow: rgba(56,189,248,.08);
+  }
+  .tier-emblem-circle.final {
+    --emblem-border: rgba(245,204,48,.46); --emblem-bg: rgba(245,158,11,.12);
+    --emblem-glow: rgba(245,204,48,.08);
+  }
+  .tier-emblem-circle[hidden] { display: none; }
+  .tier-emblem { display: block; width: 23px; height: 23px; object-fit: contain; }
   .tier-emblem[hidden] { display: none; }
   .tier-name { min-width: 0; line-height: 1.35; }
-  .curr-badge .tier-emblem { width: 21px; height: 21px; flex-basis: 21px; }
+  .current-tier-name { color: #4ade80; }
+  .next-tier-name { color: #38bdf8; }
   .max-tier-head { margin: 12px 0 8px; }
-  .max-tier-name { letter-spacing: .01em; }
+  .max-tier-name { color: #F5CC30; letter-spacing: .01em; }
+  #tier-pct { flex: 0 0 auto; color: #38bdf8; font-variant-numeric: tabular-nums; }
   #max-pct { flex: 0 0 auto; color: #F5CC30; font-variant-numeric: tabular-nums; }
   .bar-track { background: #090c12; height: 10px; border-radius: 999px; overflow: hidden; }
   .bar-fill {
-    background: linear-gradient(90deg, var(--tier-color, var(--accent)), var(--green));
+    background: linear-gradient(90deg, var(--tier-color, var(--cyan)), var(--green));
     height: 100%; width: 0%; transition: width 0.6s ease; border-radius: 999px;
   }
   .bar-track.mini { height: 6px; margin-top: 0; }
@@ -1090,7 +1180,6 @@ HTML = """<!DOCTYPE html>
     color: #738197; font-size: 9px; font-weight: 800;
     letter-spacing: .12em; text-transform: uppercase;
   }
-  .curr-badge { margin: 0; }
   .live-indicator {
     display: inline-flex; align-items: center; gap: 7px;
     color: #4ade80; font-size: 10px; font-weight: 700; letter-spacing: .04em;
@@ -1103,8 +1192,8 @@ HTML = """<!DOCTYPE html>
     .tier-sub { grid-template-columns: 1fr; }
     .tier-sub span:last-child { text-align: left; }
     .tier-head { gap: 7px; font-size: 12px; }
-    .tier-emblem { width: 22px; height: 22px; flex-basis: 22px; }
-    .curr-badge .tier-emblem { width: 20px; height: 20px; flex-basis: 20px; }
+    .tier-emblem-circle { width: 30px; height: 30px; flex-basis: 30px; }
+    .tier-emblem { width: 21px; height: 21px; }
   }
   .feed {
     display: flex; flex-direction: column; gap: 8px; height: 395px; min-width: 0;
@@ -1113,18 +1202,15 @@ HTML = """<!DOCTYPE html>
   .feed::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .feed, .feed * { -webkit-user-select: text; user-select: text; }
   .ev {
-    min-width: 0; background: var(--card); border-left: 3px solid var(--accent);
-    border-radius: 10px; padding: 10px 12px; display: flex;
-    align-items: flex-start; justify-content: space-between; gap: 10px; font-size: 13px;
+    min-width: 0; background: rgba(56,189,248,.08); border-left: 3px solid var(--cyan);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; color: #bae6fd;
   }
-  .ev > span:first-child {
-    flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.45;
-  }
-  .ev.ok { border-left-color: var(--green); }
-  .ev.live { border-left-color: var(--cyan); background: rgba(56,189,248,0.08); }
-  .ev.warn { border-left-color: var(--amber); }
-  .ev.err { border-left-color: var(--red); }
-  .ev-ts { flex: 0 0 auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .ev-msg { display: block; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+  .ev.info { border-left-color: var(--cyan); background: rgba(56,189,248,.08); color: #bae6fd; }
+  .ev.ok { border-left-color: var(--green); background: rgba(34,197,94,.08); color: #bbf7d0; }
+  .ev.live, .ev.err { border-left-color: var(--red); background: rgba(237,66,69,.09); color: #fecaca; }
+  .ev.warn { border-left-color: var(--amber); background: rgba(245,158,11,.09); color: #fde68a; }
+  .ev.live-pinned { position: sticky; top: 0; z-index: 2; font-weight: 700; }
   .foot {
     display: flex; align-items: center; justify-content: space-between;
     flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 11px; color: var(--muted);
@@ -1169,7 +1255,6 @@ HTML = """<!DOCTYPE html>
     <div class="panel">
       <div class="panel-title">
         <span>Visão geral da transmissão</span>
-        <span class="panel-tag">Dados protegidos</span>
       </div>
       <div class="kpi-grid">
         <div class="kpi">
@@ -1196,17 +1281,21 @@ HTML = """<!DOCTYPE html>
       <div class="tier-card">
         <div class="tier-heading">
           <span class="tier-heading-label">Nível atual</span>
-          <div id="curr-tier" class="curr-badge">
-            <img id="curr-tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
-            <span id="curr-tier-name">Sincronizando nível atual</span>
+          <div class="tier-label-group current-tier-row">
+            <span id="curr-tier-icon-wrap" class="tier-emblem-circle current" hidden>
+              <img id="curr-tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
+            </span>
+            <span id="curr-tier-name" class="tier-name current-tier-name">Sincronizando nível atual</span>
           </div>
         </div>
         <div class="tier-head">
           <span class="tier-label-group">
-            <img id="tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
-            <span id="tier-name" class="tier-name">Próximo nível · —</span>
+            <span id="tier-icon-wrap" class="tier-emblem-circle next" hidden>
+              <img id="tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
+            </span>
+            <span id="tier-name" class="tier-name next-tier-name">Próximo nível · —</span>
           </span>
-          <span id="tier-pct" style="color:var(--green)">—</span>
+          <span id="tier-pct">—</span>
         </div>
         <div class="bar-track"><div id="bar-fill" class="bar-fill"></div></div>
         <div class="tier-sub">
@@ -1215,7 +1304,9 @@ HTML = """<!DOCTYPE html>
         </div>
         <div class="tier-head max-tier-head">
           <span class="tier-label-group">
-            <img id="max-tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
+            <span id="max-tier-icon-wrap" class="tier-emblem-circle final" hidden>
+              <img id="max-tier-icon" class="tier-emblem" alt="" referrerpolicy="no-referrer" hidden>
+            </span>
             <span id="max-tier-name" class="tier-name max-tier-name">Fenômeno · meta final</span>
           </span>
           <span id="max-pct">—</span>
@@ -1257,9 +1348,11 @@ function updateClock() {
 }
 function updateTierIcon(id, badge, label) {
   var image = document.getElementById(id);
+  var wrapper = document.getElementById(id + "-wrap");
   var iconUrl = badge && typeof badge.icon_url === "string" ? badge.icon_url : "";
   if (!iconUrl) {
     image.hidden = true;
+    wrapper.hidden = true;
     image.removeAttribute("src");
     image.alt = "";
     return;
@@ -1267,12 +1360,114 @@ function updateTierIcon(id, badge, label) {
   image.alt = label || "Emblema de nível";
   if (image.getAttribute("src") !== iconUrl) image.src = iconUrl;
   image.hidden = false;
+  wrapper.hidden = false;
 }
-function applyTierColor(element, badge) {
-  var color = badge && /^#[0-9a-f]{6}$/i.test(badge.color || "") ? badge.color : "";
-  element.style.color = color;
-  return color;
+function decodeAdminLog(value) {
+  var entities = {"&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#x27;": "'"};
+  return String(value || "").replace(/&(?:amp|lt|gt|quot|#x27);/gi, function(entity) {
+    return entities[entity.toLowerCase()] || entity;
+  });
 }
+function formatLocalLogTime(rawTime) {
+  var current = new Date();
+  var match = String(rawTime || "").match(/^(\d{2}):(\d{2}):(\d{2})$/);
+  if (!match) {
+    return current.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false});
+  }
+  // The hosted bot logs in UTC; show those timestamps in the browser's local timezone.
+  var utcTime = new Date(Date.UTC(
+    current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate(),
+    Number(match[1]), Number(match[2]), Number(match[3])
+  ));
+  return utcTime.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false});
+}
+function getLogParts(event) {
+  var text = decodeAdminLog(event.msg);
+  var timestamp = text.match(/^\s*(\d{2}:\d{2}:\d{2})\s+/);
+  var rawTime = timestamp ? timestamp[1] : "";
+  if (timestamp) text = text.slice(timestamp[0].length);
+  if (!rawTime && /^\d{2}:\d{2}$/.test(event.ts || "")) rawTime = event.ts + ":00";
+  return {time: formatLocalLogTime(rawTime), text: text.trim()};
+}
+function isTechnicalLog(text) {
+  return /stream_rtc|media route ready|stream media connection active|ssrc\s*=|handshake|cookies?\b|cf_clearance|\brule\s*\d+\b|streaming badge tiers|total stream hours|\btier\s+\d+\s*[·.-]|traceback|^\s*file\s+["']|^\s*at\s+\S+|^[\s╔╗╚╝╠╣╦╩╬╟╢╤╧╪╫═─━]+$/i.test(text)
+    || /[╔╗╚╝╠╣╦╩╬╟╢╤╧╪╫═─━]/.test(text);
+}
+function summarizeAdminError(text) {
+  if (/token rejected|authentication failed|gateway auth failed|\b4004\b/i.test(text)) {
+    return "Autenticação recusada; verificando a conexão da conta.";
+  }
+  if (/failed to join voice channel|unable to join voice|falha ao entrar no canal/i.test(text)) {
+    return "Falha ao entrar no canal de voz.";
+  }
+  if (/all viewers left|viewer.*left voice channel|todos os espectadores saíram/i.test(text)) {
+    return "Viewer saiu do canal de voz; a contagem de horas foi pausada.";
+  }
+  if (/timeout|timed out|sem resposta/i.test(text)) {
+    return "Tempo limite excedido; tentando reconectar.";
+  }
+  if (/disconnect|reconnect|re-joining|rejoining|connection.*(?:closed|lost|reset|refused|failed)|gateway closed|queda|reconect|reiniciando|sessão encerrada|stream ended|stream stopped/i.test(text)) {
+    return "Conexão interrompida; reconectando automaticamente.";
+  }
+  return "Falha detectada; verifique a conexão do serviço.";
+}
+function getImportantAdminEvent(event) {
+  var parts = getLogParts(event);
+  var text = parts.text.replace(/\s+/g, " ").trim();
+  if (!text || isTechnicalLog(text) || /^[\s^~|]+$/.test(text)) return null;
+
+  var viewer = /\b(?:viewer|alt|secondary|secund[aá]ria|visualizadora)\b/i.test(text);
+  var watching = /watching.{0,40}(?:stream|live)|stream_watch|assistindo.{0,40}(?:live|transmissão)|conta secundária assistindo/i.test(text);
+  if (watching) {
+    return {kind: "ok", text: parts.time + " Conta viewer confirmada assistindo à transmissão.", key: "viewer-watching"};
+  }
+  if (/viewer detected in voice channel|stream hour accumulation is active/i.test(text)) {
+    return {kind: "ok", text: parts.time + " Viewer confirmado no canal de voz.", key: "viewer-present"};
+  }
+  if (/gateway authenticated|authenticated|autenticad[oa]|conta principal entrou no sistema|connected to discord successfully|conectado ao discord com sucesso|account connected|conta secundária conectada/i.test(text)) {
+    return {
+      kind: "ok",
+      text: parts.time + (viewer ? " Conta viewer autenticada." : " Conta principal autenticada."),
+      key: viewer ? "viewer-auth" : "main-auth"
+    };
+  }
+  if (/transmitting real video|broadcasting live|go live created|transmissão ao vivo iniciada|live stream started/i.test(text)) {
+    return {kind: "ok", text: parts.time + " Transmissão Go Live iniciada.", key: "live-start"};
+  }
+  if (/joining voice channel|joined voice channel|voice channel verified|voice channel connection detected|voice channel connected|entr(?:ou|ando) no canal de voz/i.test(text)) {
+    return {
+      kind: "ok",
+      text: parts.time + (viewer ? " Conta viewer conectada ao canal de voz." : " Conta principal conectada ao canal de voz."),
+      key: viewer ? "viewer-voice" : "main-voice"
+    };
+  }
+  if (/viewer.*(?:left|disconnected)|all viewers left|user manually disconnected/i.test(text)) {
+    return {kind: "err", text: parts.time + " " + summarizeAdminError(text), key: "viewer-connection"};
+  }
+  if (event.kind === "err" || /\b\w*(?:Error|Exception):|\b(?:error|failed|failure|disconnected|disconnect|reconnect|re-joining|rejoining|closed|reset|refused|ended|stopped|timeout|timed out|erro|falha|queda|reconect|reiniciando|moved to another voice channel)\b/i.test(text)) {
+    return {kind: "err", text: parts.time + " " + summarizeAdminError(text), key: "connection-error"};
+  }
+  return null;
+}
+function formatLiveStatus(event) {
+  var text = getLogParts(event).text;
+  var match = text.match(/Transmissão ativa\s*·\s*(\d+)\s+espectador(?:es)?\s*·\s*(\d{2})\s*h\s*(\d{2})\s*min\s*(\d{2})\s*s\s*·\s*(\d+(?:[.,]\d+)?)\s*h\s+contabilizadas/i);
+  if (!match) return "🔴 LIVE · Transmissão ativa";
+  var viewerLabel = Number(match[1]) === 1 ? "viewer" : "viewers";
+  return "🔴 LIVE (" + match[1] + " " + viewerLabel + ") · " +
+    match[2] + "h" + match[3] + "m" + match[4] + "s (" + match[5].replace(",", ".") + "h) counted";
+}
+function createEventCard(event, pinned) {
+  var card = document.createElement("div");
+  card.className = "ev " + event.kind + (pinned ? " live-pinned" : "");
+  var message = document.createElement("span");
+  message.className = "ev-msg";
+  message.textContent = event.text;
+  card.appendChild(message);
+  return card;
+}
+var liveCardState = {nextUpdateAt: 0, time: "", text: ""};
+var liveCardNode = null;
 function sync() {
   fetch("/api/admin/status", {cache: "no-store"})
     .then(function(r) {
@@ -1311,76 +1506,82 @@ function sync() {
       document.getElementById("health-sub").textContent = reconnectLabel + " · " + mediaLabel;
 
       var currentTierLabel = d.curr_tier || "Sem nível";
-      var currentBadge = d.curr_badge || {};
-      var currentBadgeColor = applyTierColor(document.getElementById("curr-tier"), currentBadge);
       document.getElementById("curr-tier-name").textContent = currentTierLabel;
-      updateTierIcon("curr-tier-icon", currentBadge, currentTierLabel);
-      var currentBadgeElement = document.getElementById("curr-tier");
-      if (currentBadgeColor) {
-        var currentRed = parseInt(currentBadgeColor.slice(1, 3), 16);
-        var currentGreen = parseInt(currentBadgeColor.slice(3, 5), 16);
-        var currentBlue = parseInt(currentBadgeColor.slice(5, 7), 16);
-        currentBadgeElement.style.borderColor = "rgba(" + currentRed + "," + currentGreen + "," + currentBlue + ",.48)";
-        currentBadgeElement.style.backgroundColor = "rgba(" + currentRed + "," + currentGreen + "," + currentBlue + ",.12)";
-      } else {
-        currentBadgeElement.style.removeProperty("border-color");
-        currentBadgeElement.style.removeProperty("background-color");
-      }
-
-      var nextBadge = d.tier_badge || {};
-      var tierName = document.getElementById("tier-name");
-      tierName.textContent = "Próximo nível · " + (d.tier_name || "Nível 1");
-      var nextBadgeColor = applyTierColor(tierName, nextBadge);
-      updateTierIcon("tier-icon", nextBadge, d.tier_name || "Próximo nível");
+      updateTierIcon("curr-tier-icon", d.curr_badge || {}, currentTierLabel);
+      document.getElementById("tier-name").textContent = "Próximo nível · " + (d.tier_name || "Nível 1");
+      updateTierIcon("tier-icon", d.tier_badge || {}, d.tier_name || "Próximo nível");
       var tierPercent = Number(d.tier_pct || 0);
       var tierPct = document.getElementById("tier-pct");
       tierPct.textContent = tierPercent.toLocaleString("pt-BR", {maximumFractionDigits: 1}) + "%";
-      tierPct.style.color = nextBadgeColor || "";
       document.getElementById("tier-goal").textContent = d.tier_goal || "0 h de 1 h";
       document.getElementById("tier-eta").textContent = d.tier_eta || "—";
-      var tierFill = document.getElementById("bar-fill");
-      tierFill.style.width = (d.tier_pct || 0) + "%";
-      tierFill.style.setProperty("--tier-color", nextBadgeColor || "var(--accent)");
+      document.getElementById("bar-fill").style.width = (d.tier_pct || 0) + "%";
 
       var maxPercent = Number(d.max_pct || 0);
       document.getElementById("max-fill").style.width = maxPercent + "%";
-      var maxBadge = d.max_badge || {};
-      var maxTierName = document.getElementById("max-tier-name");
-      var maxBadgeColor = applyTierColor(maxTierName, maxBadge);
-      updateTierIcon("max-tier-icon", maxBadge, "Nível 10 · Fenômeno");
       var maxPct = document.getElementById("max-pct");
       maxPct.textContent = maxPercent.toLocaleString("pt-BR", {maximumFractionDigits: 2}) + "%";
-      maxPct.style.color = maxBadgeColor || "";
+      updateTierIcon("max-tier-icon", d.max_badge || {}, "Nível 10 · Fenômeno");
       document.getElementById("max-eta").textContent = d.max_eta || "—";
 
       var feed = document.getElementById("feed");
       var wasAtBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
       var list = (d.events || []).slice();
-      if (list.length === 0) {
-        feed.textContent = "Nenhuma atividade recente. Aguardando a transmissão.";
-      } else {
-        var h = "";
-        for (var i = 0; i < list.length; i++) {
-          h += '<div class="ev ' + list[i].kind + '"><span>' + list[i].msg + '</span><span class="ev-ts">' + list[i].ts + '</span></div>';
+      var latestLive = null;
+      var history = [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].source === "stream_status") {
+          latestLive = list[i];
+          continue;
         }
-        feed.innerHTML = h;
+        var importantEvent = getImportantAdminEvent(list[i]);
+        if (!importantEvent) continue;
+        history.push(importantEvent);
+      }
+
+      var cards = document.createDocumentFragment();
+      if (d.online && latestLive) {
+        var now = Date.now();
+        if (!liveCardNode || !liveCardState.text || now >= liveCardState.nextUpdateAt) {
+          liveCardState.time = formatLocalLogTime("");
+          liveCardState.text = formatLiveStatus(latestLive);
+          liveCardState.nextUpdateAt = now + 10000;
+        }
+        if (!liveCardNode) liveCardNode = createEventCard({kind: "live", text: ""}, true);
+        liveCardNode.querySelector(".ev-msg").textContent = liveCardState.time + " " + liveCardState.text;
+        cards.appendChild(liveCardNode);
+      } else {
+        liveCardNode = null;
+        liveCardState = {nextUpdateAt: 0, time: "", text: ""};
+      }
+      var recentHistory = history.slice(-40);
+      for (var j = 0; j < recentHistory.length; j++) {
+        cards.appendChild(createEventCard(recentHistory[j], false));
+      }
+      if (cards.childNodes.length) {
+        feed.replaceChildren(cards);
+      } else {
+        feed.textContent = "Nenhuma atividade importante registrada recentemente.";
       }
       if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
     })
     .catch(function() {
       document.getElementById("status").textContent = "Falha ao atualizar";
       document.getElementById("pill").className = "live-pill wait";
-      document.getElementById("feed").textContent = "Não foi possível atualizar os registros.";
+      var errorCard = createEventCard({
+        kind: "err",
+        text: formatLocalLogTime("") + " Não foi possível atualizar os registros do painel."
+      }, false);
+      document.getElementById("feed").replaceChildren(errorCard);
     });
 }
 function buildLogText() {
   var out = ["DiscordMission · log do painel · " + new Date().toLocaleString("pt-BR")];
   var nodes = document.querySelectorAll("#feed .ev");
   for (var i = 0; i < nodes.length; i++) {
-    var msgEl = nodes[i].querySelector("span:first-child");
+    var msgEl = nodes[i].querySelector(".ev-msg");
     if (!msgEl) continue;
-    var tsEl = nodes[i].querySelector(".ev-ts");
-    out.push("[" + (tsEl ? tsEl.textContent : "--:--") + "] " + msgEl.textContent);
+    out.push(msgEl.textContent);
   }
   return out.join("\\n");
 }
@@ -1573,6 +1774,15 @@ togglePassword.addEventListener("click", function() {
         uptime = f"{mins // 60}h {mins % 60}m" if mins >= 60 else f"{mins} min"
         bot_process_running = bool(CURRENT_PROC and CURRENT_PROC.poll() is None)
         if not is_admin:
+            telemetry_active = str(STATE["game_status"]).startswith("Ativa")
+            if STATE["online"] and telemetry_active:
+                farm_mode = "Live + Tempo de Jogo"
+            elif STATE["online"]:
+                farm_mode = "Go Live"
+            elif telemetry_active:
+                farm_mode = "Tempo de Jogo"
+            else:
+                farm_mode = "Preparando" if bot_process_running else "Em espera"
             return {
                 "status": STATE["status"],
                 "online": STATE["online"],
@@ -1580,6 +1790,8 @@ togglePassword.addEventListener("click", function() {
                 "viewers": STATE["viewers"],
                 "bot_process_running": bot_process_running,
                 "uptime": uptime,
+                "game_name": STATE["game_name"],
+                "farm_mode": farm_mode,
             }
 
         total_hrs = STATE["base_hours"] + STATE["session_hours"]
@@ -1635,6 +1847,8 @@ togglePassword.addEventListener("click", function() {
             "PROCESS_INDICATOR_CLASS": "online" if running else "",
             "PROCESS": "Operacional" if running else "Parado",
             "UPTIME": data["uptime"],
+            "GAME_NAME": data["game_name"],
+            "FARM_MODE": data["farm_mode"],
         }
         page = PUBLIC_HTML
         for key, value in values.items():

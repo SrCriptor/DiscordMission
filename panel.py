@@ -894,7 +894,7 @@ function buildLogText() {
     var tsEl = nodes[i].querySelector(".ev-ts");
     out.push("[" + (tsEl ? tsEl.textContent : "--:--") + "] " + msgEl.textContent);
   }
-  return out.join("\n");
+  return out.join("\\n");
 }
 
 function writeClipboard(text) {
@@ -932,7 +932,7 @@ document.getElementById("copy-log").addEventListener("click", function () {
   var btn = this;
   var label = document.getElementById("copy-log-label");
   var text = buildLogText();
-  if (text.split("\n").length <= 1) {
+  if (text.split("\\n").length <= 1) {
     flashCopyState(btn, label, "Sem eventos", false);
     return;
   }

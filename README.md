@@ -39,7 +39,7 @@ No Secret File `session.json` do Render, adicione a seção `admin` ao objeto ex
 }
 ```
 
-Não publique nem comite o `session.json`. A sessão do painel admin expira após uma hora.
+Não publique nem comite o `session.json`. A sessão do painel admin expira após uma hora. No login, a primeira letra do usuário não diferencia maiúsculas de minúsculas; o restante do usuário e a senha diferenciam.
 
 O endereço `/` mostra somente o status resumido do processo. O endereço `/admin` exige login e mostra métricas e logs de diagnóstico; campos reconhecidos de token e cookie são redigidos nos logs. Não use os logs para armazenar ou compartilhar credenciais.
 

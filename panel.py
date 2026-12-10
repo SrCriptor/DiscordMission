@@ -162,6 +162,13 @@ def load_admin_credentials():
         return None
     return username, password
 
+def admin_username_matches(submitted, expected):
+    if not submitted or not expected:
+        return False
+    submitted = submitted[0].casefold() + submitted[1:]
+    expected = expected[0].casefold() + expected[1:]
+    return hmac.compare_digest(submitted.encode("utf-8"), expected.encode("utf-8"))
+
 def has_admin_session(cookie_header):
     cookies = SimpleCookie()
     try:
@@ -1172,10 +1179,7 @@ togglePassword.addEventListener("click", function() {
         form = parse_qs(form_data, keep_blank_values=True)
         submitted_username = form.get("username", [""])[0]
         submitted_password = form.get("password", [""])[0]
-        username_valid = hmac.compare_digest(
-            submitted_username.encode("utf-8"),
-            credentials[0].encode("utf-8"),
-        )
+        username_valid = admin_username_matches(submitted_username, credentials[0])
         password_valid = hmac.compare_digest(
             submitted_password.encode("utf-8"),
             credentials[1].encode("utf-8"),

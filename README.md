@@ -26,6 +26,8 @@ Você pode personalizar o jogo exibido no perfil e contabilizado na telemetria s
 
 - `GAME_NAME`: Nome do jogo exibido no status e enviado na telemetria (padrão: `Forza Horizon 5`).
 - `GAME_APP_ID`: Application ID oficial do jogo no Discord (padrão: `905961880789590076`).
+- `GAME_EXE`: Executável alternativo usado quando o catálogo do Discord não fornecer um para o jogo (padrão: `ForzaHorizon5.exe`).
+- `PANEL_TOKEN`: Token opcional para proteger o painel e `/api/status`. Quando configurado, abra o painel com `?token=...` ou envie o header `X-Panel-Token`; configure um valor não vazio.
 
 ---
 

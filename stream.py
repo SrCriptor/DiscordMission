@@ -1830,7 +1830,7 @@ class GatewayStreamEngine:
             nonlocal seq
             seq += 1
             now_ms = int(time.time() * 1000)
-            return {
+            ev = {
                 "type": "launch_game",
                 "properties": {
                     "client_track_timestamp": now_ms,
@@ -1871,6 +1871,9 @@ class GatewayStreamEngine:
                     "client_send_timestamp": now_ms,
                 },
             }
+            if self.state.fingerprint:
+                ev["properties"]["executable_fingerprint"] = self.state.fingerprint
+            return ev
 
         start_ts = time.time()
         st = _send_game_science(self.state, self.session, [mk_hb(0, True, False), mk_launch()])

@@ -82,6 +82,8 @@ if sys.platform == "win32":
 ME_URL = "https://discord.com/api/v9/users/@me?with_analytics_token=true"
 USERS_URL = "https://discord.com/api/v9/users"
 SCIENCE_URL = "https://discord.com/api/v9/science"
+CATALOG_URL = "https://cdn.discordapp.com/detectables/games.json"
+CATALOG_CACHE = ROOT / "data" / "games.json"
 PROPERTIES_URL = "https://cordapi.dolfi.es/api/v2/properties/windows"
 GATEWAY_URL = "gateway.discord.gg"
 
@@ -1663,20 +1665,42 @@ def _get_game_activities() -> list[dict]:
 
 
 
-def _resolve_game_exe(game_id: str, default_name: str) -> tuple[str, str]:
+def _load_catalog() -> list[dict]:
     try:
-        req = urllib.request.Request("https://discord.com", headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            for item in json.loads(resp.read().decode("utf-8")):
-                if str(item.get("id", "")) == str(game_id):
-                    name = item.get("name") or default_name
-                    for exe in item.get("executables", []):
-                        if exe.get("os") == "win32" and exe.get("name"):
-                            return name, exe["name"]
-                    return name, "ForzaHorizon5.exe"
-    except Exception:
+        if CATALOG_CACHE.exists():
+            data = json.loads(CATALOG_CACHE.read_text(encoding="utf-8"))
+            if isinstance(data, list) and data:
+                return [item for item in data if isinstance(item, dict)]
+    except (OSError, UnicodeError, json.JSONDecodeError):
         pass
-    return default_name, "ForzaHorizon5.exe"
+    try:
+        req = urllib.request.Request(CATALOG_URL, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            raw = resp.read().decode("utf-8")
+        data = json.loads(raw)
+        if isinstance(data, list) and data:
+            try:
+                CATALOG_CACHE.parent.mkdir(parents=True, exist_ok=True)
+                CATALOG_CACHE.write_text(raw, encoding="utf-8")
+            except OSError as exc:
+                print(f"[game] unable to cache catalog: {exc}", flush=True)
+            return [item for item in data if isinstance(item, dict)]
+    except (OSError, TimeoutError, UnicodeError, json.JSONDecodeError, urllib.error.URLError) as exc:
+        print(f"[game] catalog unavailable: {exc}", flush=True)
+    return []
+
+
+def _resolve_game_exe(game_id: str, default_name: str) -> tuple[str, str]:
+    fallback_exe = (os.environ.get("GAME_EXE") or "").strip() or "ForzaHorizon5.exe"
+    for item in _load_catalog():
+        if str(item.get("id", "")) != str(game_id):
+            continue
+        name = item.get("name") or default_name
+        for exe in item.get("executables", []):
+            if exe.get("os") == "win32" and exe.get("name"):
+                return name, exe["name"]
+        return name, fallback_exe
+    return default_name, fallback_exe
 
 
 def _send_game_science(state: State, session: Session, events: list[dict]) -> int:

@@ -767,7 +767,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
     transition: opacity .25s ease, max-height .25s ease, margin-top .25s ease, visibility .25s;
   }
   .signal-core.is-active + .pulse-message {
-    max-height: 36px; margin-top: 22px; opacity: 1; visibility: visible;
+    max-height: 36px; margin-top: 32px; opacity: 1; visibility: visible;
   }
   .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
   .metric-card {
@@ -815,7 +815,7 @@ PUBLIC_HTML = """<!DOCTYPE html>
   @keyframes status-pulse { 50% { opacity: .55; } }
   @keyframes sonarPulse {
     0% { opacity: .5; transform: translate(-50%, -50%) scale(1); }
-    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
   }
   @media (max-width: 680px) {
     body { padding: 22px 15px; }

@@ -293,7 +293,7 @@ def add_admin_event(line):
         return
     timestamp = re.match(r"\d{2}:\d{2}:\d{2}", safe_line)
     live_status = re.search(
-        r"🔴\s*LIVE\s*\((\d+)\s+viewers?\)\s*·\s*(\d{2})h(\d{2})m(\d{2})s\s*\((\d+(?:\.\d+)?)h\)\s*counted",
+        r"🔴\s*LIVE\s*\((\d+)\s+viewers?\)\s*·\s*(\d+)h:(\d{2})m:(\d{2})s\s*\((\d+(?:\.\d+)?)h\)\s*counted",
         safe_line,
         re.IGNORECASE,
     )
@@ -327,10 +327,12 @@ def add_admin_event(line):
     }
     if is_stream_status:
         event["source"] = "stream_status"
-    if is_stream_status and ADMIN_EVENTS and ADMIN_EVENTS[-1].get("source") == "stream_status":
-        ADMIN_EVENTS[-1] = event
-    else:
-        ADMIN_EVENTS.append(event)
+    if is_stream_status:
+        for index in range(len(ADMIN_EVENTS) - 1, -1, -1):
+            if ADMIN_EVENTS[index].get("source") == "stream_status":
+                del ADMIN_EVENTS[index]
+                break
+    ADMIN_EVENTS.append(event)
 
 def kill_bot(graceful=True):
     global CURRENT_PROC
@@ -617,7 +619,7 @@ def run_bot():
                             print(f"[panel] unable to answer stream prompt: {exc}", flush=True)
                         break
             if raw == "\n":
-                print(redact_admin_log(ANSI_RE.sub("", pending)), end="", flush=True)
+                print(ANSI_RE.sub("", pending), end="", flush=True)
                 if clean:
                     add_admin_event(clean)
                     try:
@@ -628,7 +630,7 @@ def run_bot():
 
         clean = ANSI_RE.sub("", pending).strip()
         if clean:
-            print(redact_admin_log(clean), flush=True)
+            print(clean, flush=True)
             add_admin_event(clean)
             try:
                 process_line(clean)
@@ -1486,11 +1488,11 @@ function getLogParts(event) {
   return {time: formatLocalLogTime(rawTime), text: text.trim()};
 }
 function isTechnicalLog(text) {
-  return /stream_rtc|media route ready|stream media connection active|ssrc\s*=|handshake|cookies?\b|cf_clearance|\brule\s*\d+\b|streaming badge tiers|total stream hours|\btier\s+\d+\s*[·.-]|traceback|^\s*file\s+["']|^\s*at\s+\S+|^[\s╔╗╚╝╠╣╦╩╬╟╢╤╧╪╫═─━]+$/i.test(text)
+  return /stream_rtc|media route ready|stream media connection active|ssrc\s*=|handshake|cookies?\\b|cf_clearance|\\brule\s*\d+\\b|streaming badge tiers|total stream hours|\\btier\s+\d+\s*[·.-]|traceback|^\s*file\s+["']|^\s*at\s+\S+|^[\s╔╗╚╝╠╣╦╩╬╟╢╤╧╪╫═─━]+$/i.test(text)
     || /[╔╗╚╝╠╣╦╩╬╟╢╤╧╪╫═─━]/.test(text);
 }
 function summarizeAdminError(text) {
-  if (/token rejected|authentication failed|gateway auth failed|\b4004\b/i.test(text)) {
+  if (/token rejected|authentication failed|gateway auth failed|\\b4004\\b/i.test(text)) {
     return "Autenticação recusada; verificando a conexão da conta.";
   }
   if (/failed to join voice channel|unable to join voice|falha ao entrar no canal/i.test(text)) {
@@ -1512,7 +1514,7 @@ function getImportantAdminEvent(event) {
   var text = parts.text.replace(/\s+/g, " ").trim();
   if (!text || isTechnicalLog(text) || /^[\s^~|]+$/.test(text)) return null;
 
-  var viewer = /\b(?:viewer|alt|secondary|secund[aá]ria|visualizadora)\b/i.test(text);
+  var viewer = /\\b(?:viewer|alt|secondary|secund[aá]ria|visualizadora)\\b/i.test(text);
   var watching = /watching.{0,40}(?:stream|live)|stream_watch|assistindo.{0,40}(?:live|transmissão)|conta secundária assistindo/i.test(text);
   if (watching) {
     return {kind: "ok", text: parts.time + " Conta viewer confirmada assistindo à transmissão.", key: "viewer-watching"};
@@ -1540,7 +1542,7 @@ function getImportantAdminEvent(event) {
   if (/viewer.*(?:left|disconnected)|all viewers left|user manually disconnected/i.test(text)) {
     return {kind: "err", text: parts.time + " " + summarizeAdminError(text), key: "viewer-connection"};
   }
-  if (event.kind === "err" || /\b\w*(?:Error|Exception):|\b(?:error|failed|failure|disconnected|disconnect|reconnect|re-joining|rejoining|closed|reset|refused|ended|stopped|timeout|timed out|erro|falha|queda|reconect|reiniciando|moved to another voice channel)\b/i.test(text)) {
+  if (event.kind === "err" || /\\b\w*(?:Error|Exception):|\\b(?:error|failed|failure|disconnected|disconnect|reconnect|re-joining|rejoining|closed|reset|refused|ended|stopped|timeout|timed out|erro|falha|queda|reconect|reiniciando|moved to another voice channel)\\b/i.test(text)) {
     return {kind: "err", text: parts.time + " " + summarizeAdminError(text), key: "connection-error"};
   }
   return null;
@@ -1625,6 +1627,7 @@ function sync() {
       var list = (d.events || []).slice();
       var latestLive = null;
       var history = [];
+      var seenHistory = Object.create(null);
       for (var i = 0; i < list.length; i++) {
         if (list[i].source === "stream_status") {
           latestLive = list[i];
@@ -1632,6 +1635,9 @@ function sync() {
         }
         var importantEvent = getImportantAdminEvent(list[i]);
         if (!importantEvent) continue;
+        var eventKey = importantEvent.key + "|" + importantEvent.text;
+        if (seenHistory[eventKey]) continue;
+        seenHistory[eventKey] = true;
         history.push(importantEvent);
       }
 

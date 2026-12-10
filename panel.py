@@ -47,6 +47,7 @@ TIERS = [
 ]
 
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+TERMINAL_ESCAPE_RE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[@-_])')
 LABEL_RE = re.compile(r'\d{2}:\d{2}:\d{2}\s+\S+\s+([a-z_]+)\s+·')
 STDIN_RULES = [
     ("paste your discord account token", lambda: os.environ.get("DISCORD_TOKEN", "")),
@@ -251,7 +252,14 @@ def redact_admin_log(line):
     )
 
 def add_admin_event(line):
-    safe_line = redact_admin_log(line)[:2000]
+    safe_line = TERMINAL_ESCAPE_RE.sub("", line)
+    safe_line = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", safe_line).strip()
+    if not safe_line or re.fullmatch(r"[\s╔╗╚╝╠╣╦╩╬╟╢╤╧╪╫═─━┌┐└┘├┤┬┴┼]+", safe_line):
+        return
+    safe_line = re.sub(r"^[ \t]*[║│][ \t]*|[ \t]*[║│][ \t]*$", "", safe_line).strip()
+    if not safe_line:
+        return
+    safe_line = redact_admin_log(safe_line)[:2000]
     timestamp = re.match(r"\d{2}:\d{2}:\d{2}", safe_line)
     if "✗" in safe_line:
         kind = "err"
@@ -830,7 +838,11 @@ HTML = """<!DOCTYPE html>
     display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
     font-size: 11.5px; color: var(--muted); margin-top: 7px;
   }
-  .feed { display: flex; flex-direction: column; gap: 8px; height: 395px; min-width: 0; overflow-y: auto; }
+  .feed {
+    display: flex; flex-direction: column; gap: 8px; height: 395px; min-width: 0;
+    overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .feed::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .feed, .feed * { -webkit-user-select: text; user-select: text; }
   .ev {
     min-width: 0; background: var(--card); border-left: 3px solid var(--accent);

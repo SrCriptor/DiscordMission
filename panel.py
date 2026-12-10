@@ -736,10 +736,11 @@ PUBLIC_HTML = """<!DOCTYPE html>
   .signal-art {
     position: relative; z-index: 1; display: flex; width: 170px; flex: 0 0 170px;
     flex-direction: column; align-items: center; justify-content: center;
+    overflow: visible;
   }
   .signal-core {
     --signal-color: #06b6d4; --signal-glow: rgba(6,182,212,.28);
-    position: relative; isolation: isolate; display: flex; width: 76px; height: 76px; flex: 0 0 76px;
+    position: relative; z-index: 1; isolation: isolate; display: flex; width: 76px; height: 76px; flex: 0 0 76px;
     align-items: center; justify-content: center; overflow: visible;
     padding: 0; border: 1.5px solid rgba(56,189,248,.55); border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, rgba(6,182,212,.22), rgba(10,18,30,.9));
@@ -748,13 +749,13 @@ PUBLIC_HTML = """<!DOCTYPE html>
     transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
   }
   .signal-core::before, .signal-core::after {
-    position: absolute; top: 50%; left: 50%; z-index: 0;
-    width: 100%; height: 100%; border: 1.5px solid rgba(6,182,212,.5);
-    border-radius: 50%; box-shadow: none;
+    position: absolute; top: 50%; left: 50%; z-index: 3;
+    width: 100%; height: 100%; border: 1.5px solid rgba(6,182,212,.78);
+    border-radius: 50%; box-shadow: 0 0 14px rgba(6,182,212,.38);
     content: ""; opacity: 0; pointer-events: none; transform: translate(-50%, -50%);
-    animation: sonarPulse 2.4s infinite ease-out;
   }
-  .signal-core::after { animation-delay: 1.2s; }
+  .signal-core.is-active::before { animation: sonarPulse 2.4s infinite ease-out; }
+  .signal-core.is-active::after { animation: sonarPulse 2.4s 1.2s infinite ease-out; }
   .signal-core:hover {
     transform: scale(1.08); border-color: rgba(52,211,153,.78);
     box-shadow: 0 0 34px rgba(6,182,212,.4), inset 0 0 20px rgba(16,185,129,.2);
@@ -843,8 +844,8 @@ PUBLIC_HTML = """<!DOCTYPE html>
   }
   @keyframes status-pulse { 50% { opacity: .55; } }
   @keyframes sonarPulse {
-    0% { opacity: .5; transform: translate(-50%, -50%) scale(1); }
-    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+    0% { opacity: .65; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); }
   }
   @media (max-width: 680px) {
     body { padding: 22px 15px; }
@@ -873,7 +874,10 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .system-bar { gap: 15px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .status-pill.online .status-dot, .signal-core::before, .signal-core::after { animation: none; }
+    .status-pill.online .status-dot { animation: none; }
+    .signal-core.is-active::before, .signal-core.is-active::after {
+      animation: none; opacity: .45; transform: translate(-50%, -50%) scale(1.1);
+    }
   }
 </style>
 </head>
@@ -1026,8 +1030,9 @@ var signalActivationSequence = 0;
 var signalAnimationFrame = 0;
 var signalAnimationLastTime = null;
 var audioPhase = 0;
+var audioBreathPhase = -Math.PI / 2;
 var latestLatencyMs = 0;
-var audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .015, maxGain: .07, harmonicRatio: .35};
+var audioProfile = {frequency: 432, harmonicFrequency: 216, minGain: .0001, maxGain: .018, harmonicRatio: .35};
 var signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 10, noise: 0, frequency: 432};
 var signalCanvas = document.getElementById("signal-canvas");
 var signalContext = signalCanvas.getContext("2d");
@@ -1038,17 +1043,21 @@ function startSignalAudio() {
   var harmonicOscillator = context.createOscillator();
   var gain = context.createGain();
   var harmonicGain = context.createGain();
+  var filter = context.createBiquadFilter();
   var now = context.currentTime;
   oscillator.type = "sine";
   oscillator.frequency.setValueAtTime(audioProfile.frequency, now);
   harmonicOscillator.type = "sine";
   harmonicOscillator.frequency.setValueAtTime(audioProfile.harmonicFrequency, now);
+  filter.type = "lowpass";
+  filter.frequency.value = 500;
   gain.gain.setValueAtTime(audioProfile.minGain, now);
   harmonicGain.gain.setValueAtTime(audioProfile.minGain * audioProfile.harmonicRatio, now);
   oscillator.connect(gain);
-  gain.connect(context.destination);
+  gain.connect(filter);
   harmonicOscillator.connect(harmonicGain);
-  harmonicGain.connect(context.destination);
+  harmonicGain.connect(filter);
+  filter.connect(context.destination);
   oscillator.onended = function() {
     oscillator.disconnect();
     gain.disconnect();
@@ -1102,8 +1111,8 @@ function stopSignalAudio(fadeDuration) {
 function updateSignal(latencyMs, failed) {
   latestLatencyMs = failed ? Infinity : latencyMs;
   audioProfile = failed || latencyMs > 350
-    ? {frequency: 456, harmonicFrequency: 228, minGain: .008, maxGain: .035, harmonicRatio: .35}
-    : {frequency: 432, harmonicFrequency: 216, minGain: .015, maxGain: .07, harmonicRatio: .35};
+    ? {frequency: 456, harmonicFrequency: 228, minGain: .0001, maxGain: .009, harmonicRatio: .35}
+    : {frequency: 432, harmonicFrequency: 216, minGain: .0001, maxGain: .018, harmonicRatio: .35};
   if (sonarAudioContext && sonarAudioContext.state !== "closed") {
     var audioTime = sonarAudioContext.currentTime;
     if (sonarOscillator) sonarOscillator.frequency.setTargetAtTime(audioProfile.frequency, audioTime, .18);
@@ -1146,8 +1155,9 @@ function drawSignal(timestamp) {
   var elapsed = signalAnimationLastTime === null ? 0 : Math.min(.1, Math.max(0, (frameTime - signalAnimationLastTime) / 1000));
   signalAnimationLastTime = frameTime;
   audioPhase += elapsed * Math.PI * 2 * (latestLatencyMs > 250 ? 1.25 : 1);
+  audioBreathPhase += elapsed * Math.PI * 2 / 6;
   if (sonarAudioContext && sonarAudioContext.state !== "closed" && sonarGain && sonarHarmonicGain) {
-    var breath = (Math.sin(audioPhase) + 1) / 2;
+    var breath = (Math.sin(audioBreathPhase) + 1) / 2;
     var targetGain = audioProfile.minGain + breath * (audioProfile.maxGain - audioProfile.minGain);
     var audioTime = sonarAudioContext.currentTime;
     sonarGain.gain.setTargetAtTime(targetGain, audioTime, .08);
@@ -1249,6 +1259,7 @@ function setSignalMonitorActive(active, fadeDuration) {
   if (sonarEnabled) {
     signalQuality = {color: "#06b6d4", glow: "rgba(6,182,212,.35)", amplitude: 4, noise: 0, frequency: 432};
     audioPhase = 0;
+    audioBreathPhase = -Math.PI / 2;
     signalAnimationLastTime = null;
     button.style.setProperty("--signal-color", signalQuality.color);
     button.style.setProperty("--signal-glow", signalQuality.glow);

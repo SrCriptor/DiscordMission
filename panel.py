@@ -364,10 +364,14 @@ def run_bot():
             text=True, bufsize=1
         )
         stdin_last_sent = {}
-
-        for raw in CURRENT_PROC.stdout:
+        pending = ""
+        while True:
+            raw = CURRENT_PROC.stdout.read(1)
+            if not raw:
+                break
             print(raw, end="", flush=True)
-            clean = ANSI_RE.sub("", raw).strip()
+            pending += raw
+            clean = ANSI_RE.sub("", pending).strip()
             if clean:
                 clean_low = clean.lower()
                 now = time.monotonic()
@@ -381,10 +385,20 @@ def run_bot():
                         except (BrokenPipeError, OSError, ValueError) as exc:
                             print(f"[panel] unable to answer stream prompt: {exc}", flush=True)
                         break
-                try:
-                    process_line(clean)
-                except Exception:
-                    pass
+            if raw == "\n":
+                if clean:
+                    try:
+                        process_line(clean)
+                    except Exception:
+                        pass
+                pending = ""
+
+        clean = ANSI_RE.sub("", pending).strip()
+        if clean:
+            try:
+                process_line(clean)
+            except Exception:
+                pass
 
         STATE["online"] = False
         STATE["status"] = "RECONECTANDO..."

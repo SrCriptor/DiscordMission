@@ -1,0 +1,211 @@
+Em do_GET, para "/" e "/api/status": ler o token de query (?token=), do header
+X-Panel-Token e do cookie "panel", nessa ordem, comparando com hmac.compare_digest.
+Se PANEL_TOKEN não estiver definida, liberar sem checar. Quando um GET em "/" trouxer
+?token= válido, responder Set-Cookie: panel=<token>; HttpOnly; Secure; SameSite=Lax;
+Path=/; Max-Age=2592000. Ao falhar, responder 401 com corpo "unauthorized".
+Não alterar a função sync() nem o JS.
+
+
+CONTEXTO
+Projeto: DiscordMission (Render, 24/7). Arquivos: stream.py (motor headless de Gateway +
+voz + Go Live + telemetria) e panel.py (dashboard que lê o stdout).
+
+SINTOMA EM PRODUÇÃO
+O stream.py entra no canal de voz, o alt entra e assiste, mas a conexão de mídia da
+transmissão morre e a sessão trava para sempre. Log real:
+
+  13:42:47 ● stream · ⏳ starting stream · 00h:00m:06s (0.00h) counted
+  13:42:51 ✗ stream_rtc · no Hello from voice server
+  13:42:51 ! stream_rtc · stream media connection handshake failed
+  13:42:57 ● stream · ⏳ starting stream · 00h:00m:06s (0.00h) counted
+  13:43:07 ● stream · ⏳ starting stream · 00h:00m:06s (0.00h) counted
+
+O contador congela em 00h:00m:06s e repete o status a cada 10s. Causa raiz provável:
+MiniWebSocket.connect() descarta os bytes que chegam depois do "\r\n\r\n" do upgrade
+HTTP. Quando o frame Hello (op 8) vem no mesmo segmento TCP que o 101, ele é perdido;
+o parser espera um frame que já passou, o servidor fecha por falta de Identify (~4s) e
+o connect() falha. O mesmo bug afeta a conexão de voz principal, mascarado pelo
+_retry_voice existente.
+
+Agravantes: _connect_stream não tem retry e o watchdog do _status_display só conta
+ticks quando voz E stream estão mortos, então com a voz viva ele nunca dispara.
+
+===========================================================================
+REGRA ZERO — BACKUP
+===========================================================================
+Antes de editar qualquer linha:
+1. mkdir -p backups
+2. cp stream.py backups/stream.py.<YYYYMMDD-HHMMSS>.bak
+   cp panel.py backups/panel.py.<YYYYMMDD-HHMMSS>.bak
+3. git checkout -b backup/fix-ws-handshake && git add -A && git commit -m "backup"
+   (se houver repositório)
+4. Liste os backups criados e o SHA-256 de cada um, no chat, ANTES de aplicar patch.
+5. Entregue no fim o comando de rollback (cp do .bak + restart).
+
+===========================================================================
+ESCOPO
+===========================================================================
+PODE TOCAR, e só nisso:
+- MiniWebSocket.__init__, connect, send, send_binary, _recv_exact, recv, close
+- VoiceConnection.__init__ (apenas adicionar self._rx se necessário — não é, o campo
+  fica no MiniWebSocket)
+- GatewayStreamEngine._handle_dispatch, somente o bloco _connect_stream dentro de
+  STREAM_SERVER_UPDATE
+- GatewayStreamEngine._status_display, somente o ramo elif self.voice_connected
+- GatewayStreamEngine._recv_op, somente a mensagem de log do close
+
+NÃO TOCAR
+- MediaStreamPump inteiro, VoiceConnection (exceto nada), _init_dave,
+  _update_dave_ratchet, _pump_video, _pump_audio, _udp_discovery
+- _event_loop, _reconnect, _force_rejoin_voice, STREAM_CREATE, STREAM_DELETE
+- _stream_recreate_attempts e a lógica de _user_left_vc
+- panel.py (nenhuma linha)
+- Nada de dependência nova, só stdlib, Python 3.10+
+
+REGRA DE OURO — o panel.py faz parsing do stdout. Preserve EXATAMENTE as strings
+"stream_rtc", "voice server closed", "starting stream", "counted", o formato
+"HHh:MMm:SSs", "(X.XXh)", "(N viewer" e "handshake failed". Só acrescente texto novo,
+nunca remova nem reescreva as existentes.
+
+===========================================================================
+PATCHES — aplicar na ordem, um diff por patch
+===========================================================================
+
+P1. Não perder frames colados ao handshake
+
+Em MiniWebSocket.__init__, adicionar depois de self._lock:
+    self._rx = b""
+
+Em MiniWebSocket.connect, depois da checagem `if "101" not in first_line:` e antes de
+`self.closed = False`:
+    self._rx = header_data.split(b"\r\n\r\n", 1)[1]
+
+Substituir _recv_exact inteiro por:
+    def _recv_exact(self, n: int) -> bytes:
+        buf = bytearray()
+        if self._rx:
+            take = self._rx[:n]
+            buf.extend(take)
+            self._rx = self._rx[len(take):]
+        while len(buf) < n:
+            chunk = self.sock.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError("socket closed during read")
+            buf.extend(chunk)
+        return bytes(buf)
+
+Em recv(), substituir o início do try por:
+        try:
+            if not self._rx:
+                r, _, _ = select.select([self.sock], [], [], timeout)
+                if not r:
+                    return None
+            head = self._recv_exact(2)
+
+Em close(), logo depois de `self.closed = True`:
+    self._rx = b""
+
+Em send() e send_binary(), o corpo não muda. Nenhum outro ponto.
+
+P2. Retry no stream_rtc
+
+Em _handle_dispatch, dentro de _connect_stream, logo depois do
+`if not self.stream_conn: return`, inserir:
+
+                C.info("stream_rtc", f"connecting media route {self.stream_conn.endpoint} (path={self.stream_conn.base_path or '/'})")
+                ok = False
+                for attempt in range(1, 4):
+                    if not self.running or self._user_left_vc:
+                        return
+                    if self.stream_conn.connect():
+                        ok = True
+                        break
+                    C.warn("stream_rtc", f"handshake failed (attempt {attempt}/3)")
+                    if attempt < 3:
+                        time.sleep(2.0)
+                if not ok:
+                    C.err("stream_rtc", "media route dead - re-joining voice to renew session")
+                    self.stream_connected = False
+                    if self.running and not self._user_left_vc:
+                        self._force_rejoin_voice()
+                    return
+
+O bloco existente a partir de `self.stream_conn.start_heartbeat()` fica intacto.
+Depois de chamar _force_rejoin_voice, NÃO tocar em self.stream_conn (ele é setado a
+None lá dentro) — por isso o return imediato.
+
+P3. Watchdog do stream_conn
+
+Em _status_display, no ramo `elif self.voice_connected:`, inserir antes de montar o
+status:
+                if self.stream_conn and not self.stream_conn.running:
+                    disconnected_ticks += 1
+                    if disconnected_ticks >= 2 and not self._user_left_vc:
+                        self.console.warn("watchdog", "media connection dead - re-joining voice...")
+                        self._force_rejoin_voice()
+                        disconnected_ticks = 0
+                else:
+                    disconnected_ticks = 0
+
+Não mexer no ramo else seguinte nem na condição do ramo if self.stream_connected.
+
+P4. Diagnóstico do handshake
+
+Em MiniWebSocket.connect, trocar o bloco de rejeição por:
+        first_line = header_data.split(b"\r\n")[0].decode("utf-8", "ignore")
+        if "101" not in first_line:
+            head = header_data.split(b"\r\n\r\n")[0][:160].decode("utf-8", "ignore")
+            raise ConnectionError(f"handshake rejected: {head}")
+
+===========================================================================
+TESTES — rodar e colar a saída
+===========================================================================
+1. python -m py_compile stream.py panel.py
+2. python -c "import ast; [ast.parse(open(f).read()) for f in ('stream.py','panel.py')]"
+3. Salvar como teste_p1.py e rodar `python teste_p1.py` (valida que frame colado ao
+   handshake é entregue e que a leitura fragmentada não regrediu):
+
+import json
+from stream import MiniWebSocket
+
+class FakeSock:
+    def __init__(self, data): self.data = data
+    def recv(self, n):
+        out, self.data = self.data[:n], self.data[n:]
+        return out
+
+def novo(extra=b""):
+    ws = MiniWebSocket("127.0.0.1", 443, "/")
+    ws.sock = FakeSock(extra)
+    ws.closed = False
+    return ws
+
+p = json.dumps({"op": 8, "d": {"heartbeat_interval": 1000}}).encode()
+ws = novo()
+ws._rx = b"\x81" + bytes([len(p)]) + p
+m = ws.recv(timeout=1)
+assert m and m.get("op") == 8, m
+
+big = b"y" * 200
+ws = novo()
+ws._rx = b"\x81\x7e" + (200).to_bytes(2, "big") + big
+assert ws._recv_exact(4 + 200)[-200:] == big
+
+ws = novo()
+ws._rx = b"abc"
+ws.close()
+assert ws._rx == b""
+print("P1 ok")
+
+4. Conferir por diff que nenhuma string da REGRA DE OURO saiu do arquivo.
+5. Deploy e observar 3 minutos de log: as linhas stream_rtc devem mostrar
+   "connecting media route ...", o handshake deve passar e o contador deve subir.
+   Se aparecer "voice server closed: 4006", "4002" ou "429", PARAR e reportar o código
+   em vez de continuar tentando.
+
+===========================================================================
+ENTREGA
+===========================================================================
+- Um diff por patch (P1 a P4).
+- Backups com hash, saída dos testes, e o comando de rollback.
+- Se algo colidir com o código real, perguntar em vez de improvisar.

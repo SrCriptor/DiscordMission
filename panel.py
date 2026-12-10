@@ -152,6 +152,31 @@ def send_wh(key, title, desc, color=0x5865F2, fields=None, cooldown=3600):
             print(f"[PANEL-WH FAIL] {key}: {e}", flush=True)
     threading.Thread(target=_worker, daemon=True).start()
 
+def send_live_webhook_after_start():
+    time.sleep(2)
+    if not STATE["online"]:
+        return
+    viewers = max(0, int(STATE.get("viewers") or 0))
+    game_name = (os.environ.get("GAME_NAME") or "").strip() or "Forza Horizon 5"
+    send_wh(
+        "live_ok",
+        "🟢 Transmissão & Farm Ativos",
+        "Conexão estabelecida com sucesso.\nO **Go Live** (`H.264/Opus`) e a telemetria (`/science`) já estão operando em paralelo.\n" + "⎯" * 40,
+        0x22C55E,
+        [
+            {"name": "🎯 Jogo Ativo", "value": f"`{game_name}`", "inline": True},
+            {"name": "\u200b", "value": "\u200b", "inline": True},
+            {"name": "⚡ Farm Duplo", "value": "`Live + Jogo`", "inline": True},
+            {"name": "📡 Transmissão", "value": "`Ativa (Go Live)`", "inline": True},
+            {"name": "\u200b", "value": "\u200b", "inline": True},
+            {"name": "👥 Espectadores", "value": f"`{viewers} assistindo`", "inline": True},
+            {"name": "\u200b", "value": "\u200b", "inline": True},
+            {"name": "🌐 Painel Web", "value": "[Abrir Painel](https://discordmission.onrender.com)", "inline": True},
+            {"name": "\u200b", "value": "\u200b", "inline": True},
+        ],
+        cooldown=600,
+    )
+
 def add_event(kind, msg):
     ts = time.strftime("%H:%M")
     EVENTS.append({"ts": ts, "kind": kind, "msg": html.escape(msg)})
@@ -486,28 +511,12 @@ def process_line(line):
         add_event("ok", "Conta secundária assistindo à live")
     elif "go live created" in low or "broadcasting live" in low:
         LAST_ACTIVITY = time.time()
-        if not STATE["online"]:
-            add_event("live", "Transmissão ao vivo iniciada!")
-            send_wh(
-                "live_ok",
-                "🟢 Transmissão & Farm Ativos",
-                "Conexão estabelecida com sucesso.\nO **Go Live** (`H.264/Opus`) e a telemetria (`/science`) já estão operando em paralelo.\n" + "⎯" * 40,
-                0x22C55E,
-                [
-                    {"name": "🎯 Jogo Ativo", "value": f"`{os.environ.get('GAME_NAME') or 'Forza Horizon 5'}`", "inline": True},
-                    {"name": "\u200b", "value": "\u200b", "inline": True},
-                    {"name": "⚡ Farm Duplo", "value": "`Live + Tempo de Jogo`", "inline": True},
-                    {"name": "📡 Transmissão", "value": "`Go Live detectado`", "inline": True},
-                    {"name": "\u200b", "value": "\u200b", "inline": True},
-                    {"name": "👥 Espectadores", "value": f"`{STATE['viewers']} assistindo`", "inline": True},
-                    {"name": "\u200b", "value": "\u200b", "inline": True},
-                    {"name": "🌐 Painel Web", "value": "[Abrir Monitor da Live](https://discordmission.onrender.com)", "inline": True},
-                    {"name": "\u200b", "value": "\u200b", "inline": True},
-                ],
-                cooldown=600,
-            )
+        was_online = STATE["online"]
         STATE["status"] = "TRANSMITINDO AO VIVO"
         STATE["online"] = True
+        if not was_online:
+            add_event("live", "Transmissão ao vivo iniciada!")
+            threading.Thread(target=send_live_webhook_after_start, daemon=True).start()
     elif "transmitting real video" in low:
         STATE["media"] = "Vídeo Ativo"
         add_event("ok", "Vídeo rodando em loop normalmente")
@@ -828,10 +837,6 @@ PUBLIC_HTML = """<!DOCTYPE html>
   .system-copy { display: grid; gap: 3px; }
   .system-label { color: #738197; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .system-value { color: #d7dfeb; font-size: 12px; font-weight: 700; }
-  .page-footer {
-    display: flex; justify-content: space-between; gap: 12px; margin-top: 17px;
-    color: #8190a6; font-size: 11px; line-height: 1.6;
-  }
   @media (max-width: 720px) {
     .system-bar { grid-template-columns: 1fr; align-items: start; gap: 15px; }
     .system-item.motor, .system-item.monitor, .system-refresh { justify-self: start; }
@@ -866,7 +871,6 @@ PUBLIC_HTML = """<!DOCTYPE html>
     .metric-card { padding: 19px 21px; }
     .metric-value { margin-top: 18px; }
     .system-bar { gap: 15px; }
-    .page-footer { flex-direction: column; gap: 5px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .status-pill.online .status-dot, .signal-core::before, .signal-core::after { animation: none; }
@@ -962,10 +966,6 @@ PUBLIC_HTML = """<!DOCTYPE html>
       <span id="refresh-label">Atualização automática · 5s</span>
     </span>
   </section>
-  <footer class="page-footer">
-    <span>DiscordMission · Monitor público</span>
-    <span>Sem credenciais, logs ou detalhes de conexão.</span>
-  </footer>
 </main>
 <script>
 var refreshCountdownTimer = 0;
@@ -1196,7 +1196,7 @@ function sync() {
       hero.className = "hero" + (online ? " is-live" : "");
       document.getElementById("live-state").textContent = online ? "A missão está no ar" : (running ? "Preparando a transmissão" : "Transmissão offline");
       document.getElementById("live-description").textContent = online
-        ? "A transmissão está acontecendo agora. Os indicadores abaixo acompanham esta sessão em tempo real."
+        ? "A transmissão está acontecendo agora."
         : (running ? "O motor está ativo e iniciará uma nova sessão assim que estiver pronto." : "O monitor mostrará o estado da transmissão assim que o processo estiver ativo.");
       document.getElementById("counted").textContent = online ? (data.counted || "—") : "—";
       document.getElementById("count-note").textContent = online ? "Tempo contado nesta transmissão" : "Disponível durante uma transmissão";
@@ -2155,7 +2155,7 @@ togglePassword.addEventListener("click", function() {
             "HERO_CLASS": "is-live" if online else "",
             "LIVE_STATE": "A missão está no ar" if online else ("Preparando a transmissão" if running else "Transmissão offline"),
             "LIVE_DESCRIPTION": (
-                "A transmissão está acontecendo agora. Os indicadores abaixo acompanham esta sessão em tempo real."
+                "A transmissão está acontecendo agora."
                 if online
                 else (
                     "O motor está ativo e iniciará uma nova sessão assim que estiver pronto."

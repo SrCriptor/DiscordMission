@@ -830,14 +830,16 @@ HTML = """<!DOCTYPE html>
     display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
     font-size: 11.5px; color: var(--muted); margin-top: 7px;
   }
-  .feed { display: flex; flex-direction: column; gap: 8px; height: 395px; overflow-y: auto; }
+  .feed { display: flex; flex-direction: column; gap: 8px; height: 395px; min-width: 0; overflow-y: auto; }
   .feed, .feed * { -webkit-user-select: text; user-select: text; }
   .ev {
-    background: var(--card); border-left: 3px solid var(--accent);
+    min-width: 0; background: var(--card); border-left: 3px solid var(--accent);
     border-radius: 10px; padding: 10px 12px; display: flex;
-    align-items: center; justify-content: space-between; gap: 10px; font-size: 13px;
+    align-items: flex-start; justify-content: space-between; gap: 10px; font-size: 13px;
   }
-  .ev > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .ev > span:first-child {
+    flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.45;
+  }
   .ev.ok { border-left-color: var(--green); }
   .ev.live { border-left-color: var(--cyan); background: rgba(56,189,248,0.08); }
   .ev.warn { border-left-color: var(--amber); }
@@ -993,7 +995,8 @@ function sync() {
       document.getElementById("max-eta").textContent = d.max_eta || "";
 
       var feed = document.getElementById("feed");
-      var list = (d.events || []).slice().reverse();
+      var wasAtBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
+      var list = (d.events || []).slice();
       if (list.length === 0) {
         feed.innerHTML = "Aguardando in\u00edcio...";
       } else {
@@ -1003,6 +1006,7 @@ function sync() {
         }
         feed.innerHTML = h;
       }
+      if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
     })
     .catch(function() {
       document.getElementById("status").textContent = "Falha ao atualizar";
@@ -1013,7 +1017,7 @@ function sync() {
 function buildLogText() {
   var out = ["DiscordMission · log do painel · " + new Date().toLocaleString("pt-BR")];
   var nodes = document.querySelectorAll("#feed .ev");
-  for (var i = nodes.length - 1; i >= 0; i--) {
+  for (var i = 0; i < nodes.length; i++) {
     var msgEl = nodes[i].querySelector("span:first-child");
     if (!msgEl) continue;
     var tsEl = nodes[i].querySelector(".ev-ts");

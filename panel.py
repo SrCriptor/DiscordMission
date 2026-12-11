@@ -2362,8 +2362,28 @@ togglePassword.addEventListener("click", function() {
             page = page.replace("{{" + key + "}}", html.escape(str(value)))
         return page
 
+    def _send_healthz(self, head_only=False):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        if not head_only:
+            self.wfile.write(b"ok")
+
+    def do_HEAD(self):
+        path = urlsplit(self.path).path
+        if path in ("/healthz", "/"):
+            self._send_healthz(head_only=True)
+            return
+        self.send_response(404)
+        self.end_headers()
+
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/healthz":
+            self._send_healthz(head_only=False)
+            return
         if path == "/":
             self._send_html(200, self._render_public_page())
             return
